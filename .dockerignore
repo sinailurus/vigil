@@ -1,0 +1,10 @@
+.git
+data
+小样
+任务书
+__pycache__
+**/__pycache__
+*.pyc
+.pytest_cache
+tests/e2e/.data
+tests/e2e/shots

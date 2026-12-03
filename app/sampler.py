@@ -1,0 +1,249 @@
+# -*- coding: utf-8 -*-
+"""采样线程。
+
+设计要点：
+- /proc/diskstats 是累计计数器，任意采样间隔下做差分都精确；
+  计数器变小（新盘/异常）按 0 计并重置基准。
+- 1 分钟聚合行只写增量，日汇总由「当天样本求和」现算，重启不丢数。
+- 所有异常就地捕获，线程永不退出；外部接口读不到就当本轮没发生。
+"""
+import collections
+import json
+import threading
+import time
+from datetime import datetime, timedelta
+
+from . import config, store
+from .readers import blockio, emmc, host
+
+DEV = "mmcblk0"
+
+
+def _fmt_gb_text(gb):
+    if gb >= 1000:
+        return f"{gb / 1000:.2f} TB"
+    return f"{gb:.2f} GB"
+
+
+class Sampler:
+    def __init__(self, conn, settings_provider=None):
+        self.conn = conn
+        self.get_settings = settings_provider or config.load_settings
+        self.ring = collections.deque(maxlen=60)
+        self.prev = None            # 上一轮 diskstats 计数
+        self.boot_id = None
+        self.acc = {"w": 0, "r": 0, "parts": {}}
+        self.last_persist_ts = None
+        self.last_date = None
+        self.last_request_ts = time.time()
+        self.last_sample_ts = None
+        self.interval = None
+        self._stop = threading.Event()
+        # 给 API 用的缓存
+        self.identity = {"present": False}
+        self.life = {}
+        self.hostinfo = {}
+        self.swaps = []
+        self.zram = []
+        self.dirty = {}
+        self.vmstat = {}
+        self.parts = []
+        self.mounts = []
+        self.mounts_readable = False
+
+    # ---------- 生命周期 ----------
+    def start(self):
+        self.tick()
+        t = threading.Thread(target=self._loop, daemon=True, name="vigil-sampler")
+        t.start()
+
+    def stop(self):
+        self._stop.set()
+
+    def _loop(self):
+        while not self._stop.is_set():
+            self.tick()
+            self._stop.wait(self.interval or 10)
+
+    # ---------- 主逻辑 ----------
+    def tick(self):
+        try:
+            return self._tick_inner()
+        except Exception as e:  # 线程绝不退出，异常进事件表
+            try:
+                store.add_event(self.conn, int(time.time()), "sampler",
+                                f"采样异常：{type(e).__name__}")
+            except Exception:
+                pass
+            return self.interval or 10
+
+    def _tick_inner(self):
+        now = int(time.time())
+        s = self.get_settings()
+        stats = blockio.read_diskstats()
+        bid = blockio.read_boot_id()
+        if not stats or DEV not in stats or not bid:
+            self.interval = s["idle_interval_s"]
+            return self.interval
+
+        dev = stats[DEV]
+        is_new_boot = store.upsert_boot(self.conn, bid, now, dev["wr_sectors"], dev["rd_sectors"])
+        boot_count = store.boot_count(self.conn)
+
+        rebase = False
+        if self.boot_id is None:
+            self.boot_id = bid
+            if store.meta_get(self.conn, "boot_id") not in (None, "", bid):
+                store.add_event(self.conn, now, "boot",
+                                f"开机 · 第 {boot_count} 次",
+                                f"累计写入续接 {_fmt_gb_text(store.cumulative(self.conn)['gb'])}")
+            rebase = True
+        elif bid != self.boot_id or is_new_boot:
+            store.add_event(self.conn, now, "boot",
+                            f"开机 · 第 {boot_count} 次",
+                            f"累计写入续接 {_fmt_gb_text(store.cumulative(self.conn)['gb'])}")
+            self.boot_id = bid
+            rebase = True
+        store.meta_set(self.conn, "boot_id", bid)
+
+        # ---- 差分 ----
+        d_w = d_r = 0
+        part_delta = {}
+        if not rebase and self.prev:
+            pd = self.prev
+            d_w = max(dev["wr_sectors"] - pd.get(DEV, (0, 0))[1], 0)
+            d_r = max(dev["rd_sectors"] - pd.get(DEV, (0, 0))[0], 0)
+            for name, c in stats.items():
+                if name == DEV or name not in pd:
+                    continue
+                pw = max(c["wr_sectors"] - pd[name][1], 0)
+                if pw:
+                    part_delta[name] = pw
+        self.prev = {name: (c["rd_sectors"], c["wr_sectors"]) for name, c in stats.items()}
+
+        interval = max(now - (self.last_sample_ts or now), 1) if not rebase else s["live_interval_s"]
+        self.last_sample_ts = now
+        if not rebase:
+            w_bytes = d_w * 512
+            r_bytes = d_r * 512
+            self.ring.append({
+                "t": now,
+                "mb_day_w": round(w_bytes / interval * 86400 / config.MB, 1),
+                "mb_day_r": round(r_bytes / interval * 86400 / config.MB, 1),
+                "w": w_bytes, "r": r_bytes,
+            })
+            self.acc["w"] += d_w
+            self.acc["r"] += d_r
+            for name, pw in part_delta.items():
+                self.acc["parts"].setdefault(name, 0)
+                self.acc["parts"][name] += pw
+
+        # ---- 1 分钟落盘 ----
+        if self.last_persist_ts is None:
+            self.last_persist_ts = now
+        elif now - self.last_persist_ts >= s["persist_interval_s"]:
+            store.insert_minute(self.conn, now, bid, self.acc["w"], self.acc["r"],
+                                {k: {"w": v, "r": 0} for k, v in self.acc["parts"].items()})
+            self.acc = {"w": 0, "r": 0, "parts": {}}
+            self.last_persist_ts = now
+
+        # ---- 日切：收昨日、清过期、重置阈值标记 ----
+        today = datetime.now().strftime("%Y-%m-%d")
+        if self.last_date and today != self.last_date:
+            store.finish_day(self.conn, self.last_date)
+            store.purge_minutes(self.conn, s["retention_1m_days"])
+            store.meta_set(self.conn, "warn_date", "")
+        self.last_date = today
+
+        # ---- 健康寄存器：变化即记事件 ----
+        life = emmc.read_life()
+        self.life = life
+        first_run = store.meta_get(self.conn, "life_a") is None
+        if first_run:
+            store.meta_set(self.conn, "life_first", life["level"] or 0)
+        if life["level"] is not None:
+            old = store.meta_get(self.conn, "life_a")
+            if old is not None and str(life["level"]) != str(old):
+                store.add_event(self.conn, now, "tier",
+                                f"寿命档位变化 {emmc.LIFE_LABELS.get(int(old), '未定义')} → {life['life_label']}",
+                                json.dumps({"life_a": life["life_a"], "life_b": life["life_b"]}))
+            if str(life["level"]) != str(old):
+                store.meta_set(self.conn, "life_a", life["level"])
+        if life["pre_eol"] is not None:
+            old_eol = store.meta_get(self.conn, "pre_eol")
+            if old_eol is not None and str(life["pre_eol"]) != str(old_eol):
+                store.add_event(self.conn, now, "pre_eol",
+                                f"备用块预警 {emmc.PRE_EOL_LABELS.get(int(old_eol), '未定义')} → {life['pre_eol_label']}")
+            if str(life["pre_eol"]) != str(old_eol):
+                store.meta_set(self.conn, "pre_eol", life["pre_eol"])
+
+        # ---- 宿主信息：版本变化记事件 ----
+        self.hostinfo = host.read_host()
+        self.swaps = blockio.read_swaps()
+        self.zram = emmc.read_zram()
+        self.dirty = blockio.read_dirty()
+        self.vmstat = blockio.read_vmstat()
+        old_os = store.meta_get(self.conn, "firmware_version")
+        if old_os is None:
+            store.meta_set(self.conn, "firmware_version", self.hostinfo["os"] or "")
+        elif self.hostinfo["os"] and self.hostinfo["os"] != old_os:
+            store.add_event(self.conn, now, "firmware",
+                            f"系统版本 {old_os or '未知'} → {self.hostinfo['os']}")
+            store.meta_set(self.conn, "firmware_version", self.hostinfo["os"])
+        if not store.meta_get(self.conn, "first_seen"):
+            store.meta_set(self.conn, "first_seen", now)
+        if self.parts:
+            pass
+        self.parts = emmc.read_partitions() or self.parts
+        self.mounts = host.read_mounts()
+        self.mounts_readable = bool(self.mounts)
+        self.identity = emmc.read_identity()
+
+        # ---- 阈值事件（当天 / 当小时各记一次）----
+        self._thresholds(now, today, s)
+
+        self.interval = (s["idle_interval_s"]
+                         if now - self.last_request_ts > s["idle_after_s"] else s["live_interval_s"])
+        return self.interval
+
+    def _thresholds(self, now, today, s):
+        midnight = int(datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
+        row = self.conn.execute("SELECT COALESCE(SUM(sectors_w),0) FROM samples_1m WHERE ts>=?",
+                                (midnight,)).fetchone()
+        today_gb = row[0] * 512 / config.GB
+        if today_gb >= s["daily_gb_warn"] and store.meta_get(self.conn, "warn_date") != today:
+            store.add_event(self.conn, now, "threshold",
+                            f"日写入达到 {s['daily_gb_warn']:g} GB（当前 {_fmt_gb_text(today_gb)}）")
+            store.meta_set(self.conn, "warn_date", today)
+
+        row = self.conn.execute("SELECT COALESCE(SUM(sectors_w),0) FROM samples_1m WHERE ts>=?",
+                                (now - 3600,)).fetchone()
+        hour_gb = row[0] * 512 / config.GB
+        bucket = str(now // 3600)
+        if hour_gb >= s["hour_gb_warn"] and store.meta_get(self.conn, "hour_warn") != bucket:
+            store.add_event(self.conn, now, "threshold",
+                            f"小时写入达到 {s['hour_gb_warn']:g} GB（当前 {_fmt_gb_text(hour_gb)}）")
+            store.meta_set(self.conn, "hour_warn", bucket)
+
+    # ---------- 给 API 的读取 ----------
+    def snapshot(self):
+        return {
+            "identity": self.identity,
+            "life": self.life,
+            "host": self.hostinfo,
+            "swaps": self.swaps,
+            "zram": self.zram,
+            "dirty": self.dirty,
+            "vmstat": self.vmstat,
+            "parts": self.parts,
+            "mounts": self.mounts,
+            "mounts_readable": self.mounts_readable,
+            "ring": list(self.ring),
+            "boot_id": self.boot_id,
+            "last_sample_ts": self.last_sample_ts,
+            "interval": self.interval,
+        }
+
+    def apply_settings(self):
+        """设置变化后让空闲判断立刻按新间隔生效。"""
+        self.last_request_ts = 0.0

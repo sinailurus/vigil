@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# 运行数据
+data/
+tests/e2e/.data/
+tests/e2e/shots/
+
+# 设计稿与任务书（不入库）
+小样/
+任务书/
+progress.md

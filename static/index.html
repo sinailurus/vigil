@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vigil · eMMC 监控</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="bg"></div>
+<div class="shell">
+  <aside class="side">
+    <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></div>
+    <nav>
+      <button class="sbtn on" data-view="overview" data-tip="总览"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></button>
+      <button class="sbtn" data-view="trends" data-tip="趋势"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-6 4 3 6-8 3 4"/><path d="M3 21h18"/></svg></button>
+      <button class="sbtn" data-view="partitions" data-tip="分区"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M15 4v10"/></svg></button>
+      <button class="sbtn" data-view="settings" data-tip="设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button>
+    </nav>
+    <div class="foot num" id="side-ver"></div>
+  </aside>
+
+  <main class="main">
+    <header class="top">
+      <div><div class="eyebrow">Vigil</div><h1 id="page-title">总览</h1></div>
+      <div class="chip"><i></i><span id="chip-device">读取中</span></div>
+      <div class="sp"></div>
+      <div class="live" id="live"><i></i><span id="live-text">连接中</span></div>
+    </header>
+
+    <!-- ======== 总览 ======== -->
+    <section class="view" id="view-overview">
+      <div class="banner" id="ov-banner" hidden></div>
+      <div class="grid">
+        <article class="card s8" id="card-health">
+          <div class="card-h"><h2>eMMC 健康</h2><span class="cap" id="ov-health-cap">档位为开机读数</span></div>
+          <div class="kpis">
+            <div class="kpi">
+              <div class="lab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 18V8M10 18V5M16 18v-7M22 18V3"/></svg>磨损档位</div>
+              <div class="big num" id="ov-life">--</div>
+              <div class="one"><span class="pill" id="ov-life-pill"><i></i>读取中</span><span class="cap num" id="ov-life-ab"></span></div>
+              <svg class="chart" id="c-tier" viewBox="0 0 300 54" preserveAspectRatio="none"></svg>
+            </div>
+            <div class="kpi">
+              <div class="lab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z"/></svg>备用块</div>
+              <div class="big sm num" id="ov-eol">--</div>
+              <div class="one"><span class="cap num" id="ov-eol-cap"></span></div>
+              <svg class="chart xs" id="c-gauge" viewBox="0 0 300 50" preserveAspectRatio="none" style="height:46px"></svg>
+            </div>
+            <div class="kpi">
+              <div class="lab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>本次开机写入</div>
+              <div class="big num" id="ov-boot-w">--</div>
+              <div class="one"><span class="pill" id="ov-boot-rate">--</span></div>
+              <svg class="chart xs" id="c-area" viewBox="0 0 300 54" preserveAspectRatio="none"></svg>
+            </div>
+            <div class="kpi">
+              <div class="lab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>实时写入速率</div>
+              <div class="big num" id="ov-rate">--</div>
+              <div class="one"><span class="cap">10 分钟窗口</span></div>
+              <svg class="chart" id="c-line" viewBox="0 0 300 54" preserveAspectRatio="none"></svg>
+            </div>
+          </div>
+        </article>
+
+        <article class="card s4 chip-card" id="card-chip">
+          <div class="card-h"><h2>芯片档案</h2><button class="link" id="ov-detail-btn" type="button">估算详情 ›</button></div>
+          <div class="big num" id="ov-life2">--</div>
+          <div class="lead">已用寿命 · 主控估算</div>
+          <ul class="meta">
+            <li><span>型号</span><b class="num" id="ov-name">--</b></li>
+            <li><span>容量</span><b class="num" id="ov-capacity">--</b></li>
+            <li><span>生产</span><b class="num" id="ov-date">--</b></li>
+            <li><span>固件</span><b class="num" id="ov-fw">--</b></li>
+            <li><span>序列号</span><b class="num" id="ov-serial">--</b></li>
+          </ul>
+          <div class="stats">
+            <div><div class="v num" id="ov-cum">--</div><div class="k">累计写入</div></div>
+            <div><div class="v num" id="ov-rewrite">--</div><div class="k">系统区重写</div></div>
+            <div><div class="v num" id="ov-boots">--</div><div class="k">开机次数</div></div>
+          </div>
+          <div class="sc-wrap" id="ov-scenario" hidden></div>
+        </article>
+
+        <article class="card s5" id="card-part">
+          <div class="arc-head">
+            <div><h2>分区写入占比</h2><div class="cap" style="margin-top:4px" id="ov-part-cap">本次开机</div></div>
+            <div style="text-align:right"><div class="big num" id="ov-total">--</div><div class="cap" style="margin-top:4px">写入总量</div></div>
+          </div>
+          <div class="arc-wrap">
+            <div class="arc"><svg id="c-arc" viewBox="0 0 180 180"></svg><div class="c"><div class="k">占比</div></div></div>
+            <ul class="legend" id="ov-legend"></ul>
+          </div>
+          <div class="hbars" id="ov-hbars"></div>
+        </article>
+
+        <article class="card s7 bars" id="card-daily">
+          <div class="card-h"><h2>每日写入</h2><span class="cap num" id="ov-daily-cap"></span></div>
+          <svg id="c-bars" viewBox="0 0 420 132" preserveAspectRatio="none"></svg>
+          <div class="xl" id="ov-xl"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ======== 趋势 ======== -->
+    <section class="view" id="view-trends" hidden>
+      <div class="grid">
+        <article class="card s12">
+          <div class="card-h tr-head">
+            <h2>写入趋势</h2>
+            <div class="tr-ctrl">
+              <div class="tr-seg num" id="tr-range">
+                <button type="button" data-v="10m">10 分钟</button><button type="button" data-v="24h" class="on">24 小时</button><button type="button" data-v="30d">30 天</button><button type="button" data-v="365d">365 天</button>
+              </div>
+              <div class="tr-seg" id="tr-mode">
+                <button type="button" data-v="w" class="on">写入</button><button type="button" data-v="r">读取</button>
+              </div>
+              <button type="button" class="pill tr-stack" id="tr-stack"><i></i>按分区堆叠</button>
+            </div>
+          </div>
+          <div class="tr-chart-wrap"><svg id="tr-chart" viewBox="0 0 600 180" preserveAspectRatio="none"></svg></div>
+          <div class="xl" id="tr-cap"></div>
+        </article>
+        <article class="card s5">
+          <div class="card-h"><h2>累计写入</h2><span class="cap">自部署起 · 面板在线期间</span></div>
+          <div class="big num tr-cum-big" id="tr-cum-big">--</div>
+          <div class="cap" style="margin-top:6px" id="tr-cum-sub"></div>
+          <svg id="tr-cum" viewBox="0 0 300 90" preserveAspectRatio="none" class="chart tr-cum-svg"></svg>
+        </article>
+        <article class="card s7">
+          <div class="card-h"><h2>磨损日历</h2><span class="cap" id="tr-cal-cap">近 90 天 · 每格一天</span></div>
+          <div class="cal" id="tr-cal"></div>
+          <div class="xl cal-xl"><span id="tr-cal-from"></span><span>浅 → 深 · GB/天</span><span id="tr-cal-to"></span></div>
+        </article>
+        <article class="card s12">
+          <div class="card-h"><h2>健康事件</h2><span class="cap" id="tr-ev-cap"></span></div>
+          <ul class="ev-list" id="tr-events"></ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- ======== 分区 ======== -->
+    <section class="view" id="view-partitions" hidden>
+      <div class="grid">
+        <article class="card s12">
+          <div class="card-h"><h2>分区地图</h2><span class="cap" id="pt-map-cap"></span></div>
+          <div class="pt-map" id="pt-map"></div>
+          <div class="pt-map-labels num" id="pt-map-labels"></div>
+        </article>
+        <article class="card s12">
+          <div class="card-h"><h2>分区明细</h2><span class="cap" id="pt-cap"></span></div>
+          <div id="pt-table"></div>
+        </article>
+        <article class="card s6">
+          <div class="card-h"><h2>swap 与换页</h2><span class="pill" id="pt-swap-pill"><i></i>--</span></div>
+          <div class="big sm num" id="pt-swap-state">--</div>
+          <div class="stats pt-stats">
+            <div><div class="v num" id="pt-swap-used">--</div><div class="k">eMMC swap 已用</div></div>
+            <div><div class="v num" id="pt-zram">--</div><div class="k">ZRAM 已用</div></div>
+            <div><div class="v num" id="pt-pswp">--</div><div class="k">本次开机换出</div></div>
+          </div>
+          <div class="cap" id="pt-swap-cap" style="margin-top:10px"></div>
+        </article>
+        <article class="card s6">
+          <div class="card-h"><h2>系统与刷盘</h2><span class="cap num" id="pt-temp"></span></div>
+          <ul class="meta" id="pt-host"></ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- ======== 设置 ======== -->
+    <section class="view" id="view-settings" hidden>
+      <div class="set-wrap">
+        <article class="card set-card">
+          <div class="set-group">
+            <div class="set-title">采样与刷新</div>
+            <div class="set-row"><label>实时采样间隔</label><div class="sel" id="set-live"></div></div>
+            <div class="set-row"><label>落盘间隔</label><div class="sel" id="set-persist"></div></div>
+            <div class="set-row"><label>空闲采样间隔</label><div class="sel" id="set-idle"></div></div>
+            <div class="cap set-note">没人打开页面超过空闲阈值后自动降频。面板自身只写数据目录，不改系统文件。</div>
+          </div>
+          <div class="set-group">
+            <div class="set-title">阈值提醒</div>
+            <div class="set-row"><label>日写入提醒（GB）</label><input class="inp num" id="set-daily" type="number" step="0.5" min="0.5" max="200"></div>
+            <div class="set-row"><label>小时尖峰提醒（GB）</label><input class="inp num" id="set-hourly" type="number" step="0.1" min="0.1" max="20"></div>
+            <div class="cap set-note">超过阈值会在健康事件里记一条，每天 / 每小时最多一条。</div>
+          </div>
+          <div class="set-group">
+            <div class="set-title">情景估算</div>
+            <div class="set-row"><label>P/E 档位（逗号分隔）</label><input class="inp num" id="set-pe" inputmode="numeric"></div>
+            <div class="set-row"><label>写放大（逗号分隔）</label><input class="inp num" id="set-waf" inputmode="decimal"></div>
+            <div class="set-row"><label>当前情景</label><div class="set-inline"><div class="sel" id="set-cur-pe"></div><div class="sel" id="set-cur-waf"></div></div></div>
+            <div class="cap set-note">预算 = 标称容量 × 0.96 × P/E ÷ 写放大。档位是主控估算，情景表仅作参考。</div>
+          </div>
+          <div class="set-group">
+            <div class="set-title">外观</div>
+            <div class="set-row"><label>看板壁纸</label>
+              <div class="set-btns"><button type="button" class="btn" id="set-wall-up">上传图片</button><button type="button" class="btn ghost" id="set-wall-reset">恢复内置</button></div>
+              <input type="file" id="set-wall-file" accept="image/jpeg,image/png" hidden>
+            </div>
+          </div>
+          <div class="set-group">
+            <div class="set-title">数据</div>
+            <div class="set-row"><label>1 分钟样本保留</label><div class="sel" id="set-retain"></div></div>
+            <div class="set-row"><label>诊断报告</label>
+              <div class="set-btns"><a class="btn" href="/api/export" download="vigil-export.json">导出 JSON</a><button type="button" class="btn ghost danger" id="set-clear">清空历史</button></div>
+            </div>
+          </div>
+          <div class="about">
+            <div class="about-id num" id="about-id">Vigil</div>
+            <div class="about-foot" id="about-foot"></div>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+</div>
+
+<nav class="tabbar">
+  <button type="button" class="tbtn on" data-view="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>总览</button>
+  <button type="button" class="tbtn" data-view="trends"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-6 4 3 6-8 3 4"/><path d="M3 21h18"/></svg>趋势</button>
+  <button type="button" class="tbtn" data-view="partitions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M15 4v10"/></svg>分区</button>
+  <button type="button" class="tbtn" data-view="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>设置</button>
+</nav>
+
+<div id="modal-root"></div>
+<div id="toast-root"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

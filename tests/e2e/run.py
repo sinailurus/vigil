@@ -1,0 +1,130 @@
+# -*- coding: utf-8 -*-
+"""Playwright e2e：四页断言 + 双端截图。
+
+运行：python tests/e2e/run.py
+- 自动起 uvicorn（夹具注入，端口 8690），先种入假数据；
+- 桌面 1440×900 与手机 390×844 各走四页；
+- 断言：无 console error、无横向滚动、卡片 blur 生效、无浏览器默认样式与原生控件、
+  手机整页高度 ≤ 1000px、手机隐藏芯片档案卡且横向条可见；
+- 截图存 tests/e2e/shots/（git 忽略）。
+"""
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+BASE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+FIX = os.path.join(BASE, "tests", "fixtures")
+DATA = os.path.join(BASE, "tests", "e2e", ".data")
+SHOTS = os.path.join(BASE, "tests", "e2e", "shots")
+PORT = 8690
+URL = f"http://127.0.0.1:{PORT}"
+
+sys.path.insert(0, BASE)
+os.environ["VIGIL_DATA_DIR"] = DATA
+os.environ["VIGIL_PROC_ROOT"] = os.path.join(FIX, "host", "proc")
+os.environ["VIGIL_SYS_ROOT"] = os.path.join(FIX, "host", "sys")
+os.environ["VIGIL_PORT"] = str(PORT)
+os.environ["VIGIL_KERNEL"] = "6.8.0-vigil-fixture"  # 截图脱敏：不暴露运行容器内核
+
+from app import store                     # noqa: E402
+from tests.e2e.seed import seed           # noqa: E402
+
+FAILS = []
+
+
+def check(name, ok, extra=""):
+    print(("PASS " if ok else "FAIL ") + name + ("" if ok else "  " + extra))
+    if not ok:
+        FAILS.append(name)
+
+
+def main():
+    shutil.rmtree(DATA, ignore_errors=True)
+    shutil.rmtree(SHOTS, ignore_errors=True)
+    os.makedirs(SHOTS, exist_ok=True)
+    conn = store.open_db(os.path.join(DATA, "vigil.db"))
+    seed(conn)
+
+    env = dict(os.environ)
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",
+         "--port", str(PORT), "--log-level", "warning"], cwd=BASE, env=env,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        import urllib.request
+        for _ in range(60):
+            try:
+                urllib.request.urlopen(URL + "/api/health", timeout=1)
+                break
+            except Exception:
+                time.sleep(0.5)
+        else:
+            raise SystemExit("server not up")
+
+        # 等两个采样周期，让实时速率环有数据
+        time.sleep(22)
+
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            errors = {"d": [], "m": []}
+
+            # ---------- 桌面 ----------
+            page = browser.new_page(viewport={"width": 1440, "height": 900})
+            page.on("console", lambda m: errors["d"].append(m.text) if m.type == "error" else None)
+            page.goto(URL + "/#overview")
+            page.wait_for_selector("#ov-life:not(:has-text('--'))", timeout=8000)
+            page.wait_for_timeout(400)
+            check("桌面 无 console error", not errors["d"], str(errors["d"][:2]))
+            check("桌面 无横向滚动", page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"))
+            bf = page.evaluate("getComputedStyle(document.querySelector('.card')).backdropFilter")
+            check("桌面 卡片 blur 生效", "blur" in (bf or ""))
+            blue = page.evaluate(
+                "Array.from(document.querySelectorAll('a,button')).filter(e=>getComputedStyle(e).color==='rgb(0, 0, 238)').length")
+            check("桌面 无默认链接蓝", blue == 0)
+            page.screenshot(path=os.path.join(SHOTS, "desktop-overview.png"), full_page=True)
+
+            page.click('[data-view="trends"]')
+            page.wait_for_selector("#tr-chart rect, #tr-chart path", timeout=8000)
+            page.wait_for_timeout(300)
+            page.screenshot(path=os.path.join(SHOTS, "desktop-trends.png"), full_page=True)
+
+            page.click('[data-view="partitions"]')
+            page.wait_for_selector(".pt-tbl tr", timeout=8000)
+            page.wait_for_timeout(300)
+            page.screenshot(path=os.path.join(SHOTS, "desktop-partitions.png"), full_page=True)
+
+            page.click('[data-view="settings"]')
+            page.wait_for_selector(".sel-btn", timeout=8000)
+            page.wait_for_timeout(300)
+            page.screenshot(path=os.path.join(SHOTS, "desktop-settings.png"), full_page=True)
+            page.close()
+
+            # ---------- 手机 ----------
+            mp = browser.new_page(viewport={"width": 390, "height": 844})
+            mp.on("console", lambda m: errors["m"].append(m.text) if m.type == "error" else None)
+            mp.goto(URL + "/#overview")
+            mp.wait_for_selector("#ov-life:not(:has-text('--'))", timeout=8000)
+            mp.wait_for_timeout(400)
+            check("手机 无 console error", not errors["m"], str(errors["m"][:2]))
+            check("手机 无横向滚动", mp.evaluate("document.documentElement.scrollWidth <= window.innerWidth"))
+            h = mp.evaluate("document.documentElement.scrollHeight")
+            check("手机 整页高度 ≤ 1000px", h <= 1000, f"实际 {h}px")
+            check("手机 芯片档案卡隐藏", not mp.is_visible("#card-chip"))
+            check("手机 占比横向条可见", mp.is_visible("#ov-hbars .r"))
+            native = mp.evaluate("document.querySelectorAll('select').length")
+            check("无原生 select", native == 0)
+            mp.screenshot(path=os.path.join(SHOTS, "mobile-overview.png"), full_page=True)
+            mp.close()
+            browser.close()
+    finally:
+        proc.terminate()
+    print("=" * 40)
+    print("FAILS:", FAILS if FAILS else "none")
+    sys.exit(1 if FAILS else 0)
+
+
+if __name__ == "__main__":
+    main()

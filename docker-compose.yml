@@ -1,0 +1,15 @@
+services:
+  vigil:
+    image: sinailurus/vigil:latest
+    container_name: vigil
+    pid: host          # 读宿主机挂载表与系统版本；不想要可删，功能自动降级
+    ports:
+      - "8686:8686"    # 改端口只动左边
+    volumes:
+      # 数据目录：必须放在存储池上，不能落在 eMMC，否则面板自己在磨系统盘
+      - /volume1/docker/vigil/data:/data
+      # 宿主系统版本（只读）；读不到不影响运行
+      - /etc/os-release:/host/os-release:ro
+    environment:
+      - TZ=Asia/Shanghai
+    restart: unless-stopped
