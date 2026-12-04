@@ -99,8 +99,8 @@ svg.chart{width:100%;display:block;overflow:visible}
 .meta{list-style:none;margin:18px 0 0;padding:0;font-size:13px}
 .meta li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line-soft)}
 .meta li:last-child{border-bottom:0}
-.meta span{color:var(--cap)}
-.meta b{font-weight:400;color:#f0f4f9;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%}
+.meta span{color:var(--cap);flex:none}
+.meta b{font-weight:400;color:#f0f4f9;text-align:right;word-break:break-word}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
 .stats .v{font-size:18px;font-weight:500}
 .stats .v .nb{white-space:nowrap}
@@ -296,6 +296,13 @@ svg.chart{width:100%;display:block;overflow:visible}
   .hbars .v b{color:#fff;font-weight:500;margin-right:6px}
   .bars svg{height:84px}
   .xl{font-size:10px}
+  /* swap 三列数值手机端改行式：label 左值右，HIG 列表行，不再三列对挤 */
+  .stats{grid-template-columns:1fr;gap:0;margin-top:8px}
+  .stats>div{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:baseline;
+    padding:9px 0;border-bottom:1px solid var(--line-soft)}
+  .stats>div:last-child{border-bottom:0}
+  .stats .v{font-size:16px;margin:0}
+  .stats .k{margin:0;font-size:11px}
   .chip{font-size:11px;padding:6px 10px}
   .cal{grid-template-columns:repeat(13,1fr);gap:3px}
   .pt-tbl thead{display:none}
@@ -317,3 +324,18 @@ svg.chart{width:100%;display:block;overflow:visible}
   color:#c9d3de;font-size:10px;text-decoration:none;background:none;border:none;cursor:pointer}
 .tbtn svg{width:20px;height:20px}
 .tbtn.on{background:rgba(255,255,255,.10);color:#fff}
+
+/* ---------- 关于块（css-kit about-block 2026-12-04 HIG 版实装） ---------- */
+.about{margin-top:22px}
+.about-title{font-size:14px;font-weight:500;color:#fff;margin:0 0 12px}
+.about-id{font-size:14px;color:var(--num);margin:0 0 4px;font-variant-numeric:tabular-nums}
+.about-links{margin-top:12px;background:rgba(10,16,28,.35);border:1px solid rgba(255,255,255,.07);
+  border-radius:11px;overflow:hidden}
+.about-row{display:flex;align-items:center;justify-content:space-between;padding:11px 13px;
+  font-size:13px;color:#eef3f8;text-decoration:none}
+.about-row + .about-row{border-top:1px solid rgba(255,255,255,.07)}
+.about-row:active{background:rgba(255,255,255,.06)}
+.about-row .chev{color:#768093;display:flex;align-items:center;flex:none}
+.about-row .chev svg{width:12px;height:12px}
+.about-row .about-tag{font-weight:400;font-size:11px;color:#768093;margin-left:6px}
+.about-foot{margin-top:12px;padding:0 2px;font-size:11px;color:#768093;line-height:1.9}

@@ -712,8 +712,7 @@ async function loadSettingsView() {
     state.ov = ov;
     $("#about-id").textContent = "Vigil " + ov.version;
     $("#about-foot").innerHTML =
-      "机型 " + esc(ov.device.model || "未知") + " · 系统 " + esc(ov.device.os || "版本未识别") + " · 内核 " + esc(ov.device.kernel || "--") +
-      "<br>寄存器读数为主控估算，不作为保修凭证；面板离线期间的写入不计入累计。";
+      "Copyright (c) 2026 sinailurus。以 MIT 许可发布，源码可自由使用与分发。<br>寄存器读数为主控估算，不作为保修凭证；面板离线期间的写入不计入累计。";
   }
 }
 
