@@ -8,7 +8,7 @@
 <link rel="manifest" href="/static/manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="/static/logo.svg">
 <link rel="apple-touch-icon" href="/static/icon-192.png">
-<link rel="stylesheet" href="/static/app.css?v=20261204b">
+<link rel="stylesheet" href="/static/app.css?v=20261204c">
 </head>
 <body>
 <div class="bg"></div>
@@ -151,7 +151,7 @@
           <div class="pt-map-labels num" id="pt-map-labels"></div>
         </article>
         <article class="card s12">
-          <div class="card-h"><h2>分区明细</h2><span class="cap" id="pt-cap"></span></div>
+          <div class="card-h"><h2>分区明细</h2><span class="cap" id="pt-cap"></span><button type="button" class="link" id="pt-guide-btn">分区说明 ›</button></div>
           <div id="pt-table"></div>
         </article>
         <article class="card s6">
@@ -167,6 +167,46 @@
         <article class="card s6">
           <div class="card-h"><h2>系统与刷盘</h2><span class="cap num" id="pt-temp"></span></div>
           <ul class="meta" id="pt-host"></ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- ======== 分区说明（二级页，按角色组织） ======== -->
+    <section class="view" id="view-ptguide" hidden>
+      <div class="set-wrap">
+        <article class="card">
+          <div class="d-head">
+            <button type="button" class="d-back" id="ptg-back" aria-label="返回分区页">
+              <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M9 2L4 7l5 5"/></svg>
+            </button>
+            <div class="d-title">分区说明</div>
+          </div>
+          <div class="d-lead">eMMC 的磨损均衡作用于<b>整颗芯片</b>：任一分区频繁写入，消耗的都是全局寿命，分区之间不能隔离。所以看健康不能只盯某个分区，要看总量与趋势。</div>
+          <div class="sec" id="pg-boot">
+            <div class="sec-h"><span class="nm">启动区</span><span class="who" id="pg-boot-dev"></span></div>
+            <p>引导程序与内核所在，只读使用。</p>
+            <p class="fix">正常几乎零写入，无需处理。</p>
+          </div>
+          <div class="sec" id="pg-system">
+            <div class="sec-h"><span class="nm">系统区</span><span class="who" id="pg-system-dev"></span></div>
+            <p>UGOS Pro 以 Debian 为底座，系统本体是只读根文件系统，之上叠 overlayfs 可写层：配置改动、应用数据、Docker 容器的层与元数据都落在这层。</p>
+            <p class="warn">写入大户。给 Docker 的缓存、数据库、日志配置外部挂载（-v 到存储池），可大幅减少此分区写入。</p>
+          </div>
+          <div class="sec" id="pg-logs">
+            <div class="sec-h"><span class="nm">日志区</span><span class="who" id="pg-logs-dev"></span></div>
+            <p>系统与应用日志的持续落点，journald、Nginx、各服务日志都写在这里。</p>
+            <p class="fix">可优化：journald 设 Storage=volatile（只留内存）、日志改存存储池，社区均有验证。</p>
+          </div>
+          <div class="sec" id="pg-swap">
+            <div class="sec-h"><span class="nm">交换分区</span><span class="who" id="pg-swap-dev"></span></div>
+            <p>内存不足时把不活跃的页换出落盘。物理 swap 每次换页都是真实写入。</p>
+            <p class="warn">建议关闭 eMMC swap 或整体迁往 SSD（保留 ZRAM 内存压缩），社区已有成熟做法。</p>
+          </div>
+          <div class="sec" id="pg-data">
+            <div class="sec-h"><span class="nm">数据区</span><span class="who" id="pg-data-dev"></span></div>
+            <p>存放用户数据的分区。存储池建在 NVMe/HDD 上时，eMMC 数据区通常只有少量系统数据。</p>
+          </div>
+          <div class="d-foot">以上解释按本机挂载表实测与社区公开资料整理；厂商未发布分区表官方文档，具体分区号布局可能随固件版本变化，以本机「分区明细」实测数据为准。</div>
         </article>
       </div>
     </section>
@@ -234,6 +274,6 @@
 
 <div id="modal-root"></div>
 <div id="toast-root"></div>
-<script src="/static/app.js?v=20261204b"></script>
+<script src="/static/app.js?v=20261204c"></script>
 </body>
 </html>

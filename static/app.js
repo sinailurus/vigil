@@ -13,7 +13,9 @@ const state = {
   tr: { range: "24h", mode: "w", stack: false, data: null },
   set: null, setSaveTimer: null,
 };
-const TITLES = { overview: "总览", trends: "趋势", partitions: "分区", settings: "设置" };
+const TITLES = { overview: "总览", trends: "趋势", partitions: "分区", ptguide: "分区说明", settings: "设置" };
+const ROLE_SUBS = { boot: "引导区", swap: "内存换出落点", logs: "系统/应用日志落点",
+  system: "系统区 · 配置与容器数据落点", data: "用户数据" };
 const PART_COLORS = ["#8fd3ff", "#cdeaff", "#a3b7cb", "#7f93a8", "#61748a", "#4a5b6e"];
 const KIND_LABELS = { boot: "开机", firmware: "固件", tier: "档位", pre_eol: "预警", threshold: "阈值", sampler: "采样器" };
 
@@ -542,7 +544,8 @@ function renderPartitions(d, ov) {
       const roleBtn = r.kind === "boot" ? esc(r.role_label) :
         '<button type="button" class="role-btn' + (r.role_source === "override" ? " set" : "") + '" data-dev="' + esc(r.dev) + '">' + esc(r.role_label) + "</button>";
       return "<tr>" +
-        '<td class="num">' + esc(partName(r.dev)) + (r.kind === "boot" ? '<span class="sub">引导区</span>' : "") + "</td>" +
+        '<td class="num">' + esc(partName(r.dev)) + (r.kind === "boot" || ROLE_SUBS[r.role] ?
+          '<span class="sub">' + esc(r.kind === "boot" ? "引导区" : ROLE_SUBS[r.role]) + "</span>" : "") + "</td>" +
         '<td class="num">' + fmtBytes(r.size_bytes) + "</td>" +
         '<td>' + esc(r.mount || "-") + '<span class="sub">' + esc(r.fs || "") + "</span></td>" +
         "<td>" + roleBtn + "</td>" +
@@ -579,7 +582,26 @@ function renderPartitions(d, ov) {
 async function loadPartitions() {
   const [d, ov] = await Promise.all([api("/api/partitions"), api("/api/overview")]);
   state.ov = ov;
+  state.ptd = d;
   renderPartitions(d, ov);
+}
+
+/* 分区说明二级页：按角色组织，本机对应分区号从实测挂载数据回填 */
+async function renderPtGuide() {
+  if (!state.ptd) {
+    try { state.ptd = await api("/api/partitions"); } catch (e) { /* 无数据时按无对应渲染 */ }
+  }
+  const rows = (state.ptd && state.ptd.rows) || [];
+  const byRole = {};
+  rows.forEach(r => { (byRole[r.role] = byRole[r.role] || []).push(partName(r.dev)); });
+  ["boot", "system", "logs", "swap", "data"].forEach(role => {
+    const sec = $("#pg-" + role);
+    if (!sec) return;
+    const devs = (byRole[role] || []).join(" / ");
+    sec.hidden = !devs;
+    const who = $("#pg-" + role + "-dev");
+    if (who) who.textContent = devs ? "本机对应 " + devs : "";
+  });
 }
 
 function openRoleModal(dev, current) {
@@ -730,7 +752,7 @@ function setView(v) {
   $$("[data-view]").forEach(b => b.classList.toggle("on", b.dataset.view === v));
   $("#page-title").textContent = TITLES[v] || v;
   clearTimeout(state.viewTimer);
-  const load = { overview: null, trends: loadTrends, partitions: loadPartitions, settings: loadSettingsView }[v];
+  const load = { overview: null, trends: loadTrends, partitions: loadPartitions, ptguide: renderPtGuide, settings: loadSettingsView }[v];
   if (load) load().catch(e => toast(e.message));
   if (v !== "overview") state.viewTimer = setTimeout(() => { if (state.view === v && load) load().catch(() => {}); }, 60000);
 }
@@ -769,6 +791,8 @@ function init() {
     const b = e.target.closest(".role-btn");
     if (b) openRoleModal(b.dataset.dev, b.textContent.trim());
   });
+  $("#pt-guide-btn").addEventListener("click", () => { location.hash = "ptguide"; });
+  $("#ptg-back").addEventListener("click", () => { location.hash = "partitions"; });
   $$("#tr-range button").forEach(b => b.addEventListener("click", () => {
     state.tr.range = b.dataset.v;
     $$("#tr-range button").forEach(x => x.classList.toggle("on", x === b));

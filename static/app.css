@@ -339,3 +339,22 @@ svg.chart{width:100%;display:block;overflow:visible}
 .about-row .chev svg{width:12px;height:12px}
 .about-row .about-tag{font-weight:400;font-size:11px;color:#768093;margin-left:6px}
 .about-foot{margin-top:12px;padding:0 2px;font-size:11px;color:#768093;line-height:1.9}
+
+/* ---------- 分区说明二级页（2026-12-04 拍板实装，按角色组织） ---------- */
+.d-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.d-back{width:30px;height:30px;border-radius:10px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);
+  display:flex;align-items:center;justify-content:center;color:#eef3f8;flex:none;cursor:pointer}
+.d-back svg{width:14px;height:14px}
+.d-title{font-size:17px;font-weight:600}
+.d-lead{font-size:12px;color:#a9b6c4;line-height:1.8;margin-bottom:14px}
+.d-lead b{color:#eef3f8;font-weight:500}
+.sec{border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:12px 14px;margin-bottom:10px;
+  background:rgba(10,16,28,.32)}
+.sec-h{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
+.sec-h .nm{font-size:14px;font-weight:600;color:#eef3f8}
+.sec-h .who{font-size:11px;color:#8b95a5}
+.sec p{margin:0 0 6px;font-size:12px;color:#c2cdd9;line-height:1.8}
+.sec p:last-child{margin-bottom:0}
+.sec .fix{color:#a8e6c1}
+.sec .warn{color:#ffd9b3}
+.d-foot{font-size:11px;color:#768093;line-height:1.8;margin-top:6px}

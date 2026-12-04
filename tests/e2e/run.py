@@ -137,6 +137,18 @@ def main():
             })()""")
             check("手机 swap 说明不出卡", fit_sw["capIn"])
             check("手机 数值单位绑定换行", fit_sw["nb"] >= 1)
+            # 二级页：入口 → 说明页 → 返回
+            mp.click("#pt-guide-btn")
+            mp.wait_for_selector("#view-ptguide:not([hidden])", timeout=8000)
+            mp.wait_for_timeout(300)
+            fit_pg = mp.evaluate("""(() => ({
+                secs: document.querySelectorAll('#view-ptguide .sec:not([hidden])').length,
+                dev: document.querySelector('#pg-swap-dev').textContent,
+                sub: document.querySelectorAll('#pt-table .sub').length >= 3,
+            }))()""")
+            check("手机 分区说明二级页", fit_pg["secs"] >= 4 and "p5" in fit_pg["dev"] and fit_pg["sub"])
+            mp.click("#ptg-back")
+            mp.wait_for_selector("#view-partitions:not([hidden])", timeout=8000)
             mp.screenshot(path=os.path.join(SHOTS, "mobile-partitions.png"), full_page=True)
             mp.close()
             browser.close()
