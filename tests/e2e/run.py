@@ -116,7 +116,28 @@ def main():
             check("手机 占比横向条可见", mp.is_visible("#ov-hbars .r"))
             native = mp.evaluate("document.querySelectorAll('select').length")
             check("无原生 select", native == 0)
+            fit_tot = mp.evaluate("""(() => {
+              const t = document.querySelector('#ov-total');
+              const c = t.closest('.card').getBoundingClientRect(), r = t.getBoundingClientRect();
+              return r.right <= c.right - 6;
+            })()""")
+            check("手机 写入总量不出卡", fit_tot)
             mp.screenshot(path=os.path.join(SHOTS, "mobile-overview.png"), full_page=True)
+            # 分区页：swap 卡回归（换行与截断，2026-12-04 真机三 bug）
+            mp.click('.tabbar .tbtn[data-view="partitions"]')
+            mp.wait_for_selector("#pt-swap-cap:not(:empty)", timeout=8000)
+            mp.wait_for_timeout(300)
+            fit_sw = mp.evaluate("""(() => {
+              const cap = document.querySelector('#pt-swap-cap');
+              const card = cap.closest('.card').getBoundingClientRect();
+              return {
+                capIn: cap.scrollWidth <= cap.clientWidth + 2 && cap.getBoundingClientRect().right <= card.right - 6,
+                nb: document.querySelector('#pt-zram').querySelectorAll('.nb').length,
+              };
+            })()""")
+            check("手机 swap 说明不出卡", fit_sw["capIn"])
+            check("手机 数值单位绑定换行", fit_sw["nb"] >= 1)
+            mp.screenshot(path=os.path.join(SHOTS, "mobile-partitions.png"), full_page=True)
             mp.close()
             browser.close()
     finally:

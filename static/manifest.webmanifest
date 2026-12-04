@@ -1,0 +1,15 @@
+{
+  "name": "Vigil · eMMC 监控看板",
+  "short_name": "Vigil",
+  "description": "eMMC 寿命只读监控看板",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0e1626",
+  "theme_color": "#0e1626",
+  "icons": [
+    { "src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/static/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

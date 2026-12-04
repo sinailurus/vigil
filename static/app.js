@@ -557,9 +557,9 @@ function renderPartitions(d, ov) {
   const pill = $("#pt-swap-pill");
   pill.className = "pill" + (sw.emmc_enabled ? " warn" : "");
   pill.innerHTML = "<i></i>" + (sw.emmc_enabled ? "建议关闭" : "eMMC 未承载 swap");
-  $("#pt-swap-used").textContent = sw.emmc_enabled ? sw.used_mb + " / " + sw.total_mb + " MB" : "--";
-  $("#pt-zram").textContent = sw.zram_used_mb + " / " + sw.zram_total_mb + " MB";
-  $("#pt-pswp").textContent = sw.pswpout_mb + " MB";
+  $("#pt-swap-used").innerHTML = sw.emmc_enabled ? sw.used_mb + " / " + '<span class="nb">' + sw.total_mb + " MB</span>" : "--";
+  $("#pt-zram").innerHTML = sw.zram_used_mb + " / " + '<span class="nb">' + sw.zram_total_mb + " MB</span>";
+  $("#pt-pswp").innerHTML = '<span class="nb">' + sw.pswpout_mb + " MB</span>";
   $("#pt-swap-cap").textContent = sw.emmc_enabled ? "swap 分区 " + esc(sw.dev) + " 落在 eMMC 上，会放大系统盘写入。" :
     "当前 swap 由 ZRAM 承担（内存压缩），不写 eMMC。";
 
