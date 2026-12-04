@@ -105,6 +105,13 @@ svg.chart{width:100%;display:block;overflow:visible}
 .stats .v{font-size:18px;font-weight:500}
 .stats .v .nb{white-space:nowrap}
 .stats .k{font-size:11px;color:var(--dim);margin-top:2px}
+/* swap 卡行式（2026-12-04 拍板双端统一）：label 左值右，HIG 列表行 */
+.pt-stats{grid-template-columns:1fr;gap:0;margin-top:8px}
+.pt-stats>div{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:baseline;
+  padding:9px 0;border-bottom:1px solid var(--line-soft)}
+.pt-stats>div:last-child{border-bottom:0}
+.pt-stats .v{font-size:16px;margin:0}
+.pt-stats .k{margin:0;font-size:11px}
 
 /* 情景表 */
 .sc-wrap{margin-top:14px}
@@ -296,13 +303,6 @@ svg.chart{width:100%;display:block;overflow:visible}
   .hbars .v b{color:#fff;font-weight:500;margin-right:6px}
   .bars svg{height:84px}
   .xl{font-size:10px}
-  /* swap 三列数值手机端改行式：label 左值右，HIG 列表行，不再三列对挤 */
-  .stats{grid-template-columns:1fr;gap:0;margin-top:8px}
-  .stats>div{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:baseline;
-    padding:9px 0;border-bottom:1px solid var(--line-soft)}
-  .stats>div:last-child{border-bottom:0}
-  .stats .v{font-size:16px;margin:0}
-  .stats .k{margin:0;font-size:11px}
   .chip{font-size:11px;padding:6px 10px}
   .cal{grid-template-columns:repeat(13,1fr);gap:3px}
   .pt-tbl thead{display:none}
