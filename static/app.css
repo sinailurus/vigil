@@ -146,6 +146,13 @@ svg.chart{width:100%;display:block;overflow:visible}
 .tr-stack.on{background:var(--ice-bg);border-color:var(--ice-line);color:#dff2ff}
 .tr-chart-wrap{margin-top:10px}
 .tr-chart-wrap svg{width:100%;height:200px;display:block}
+/* 趋势柱点读（A 案拍板 2026-12-04）：透明命中列 + 读数进 .xl 固定行 + 虚线参考线，柱子零遮挡 */
+#tr-chart .thit{fill:transparent;cursor:pointer}
+#tr-chart .tb.dim{opacity:.22}
+#tr-chart .tb.sel{opacity:1;stroke:#fff;stroke-width:1}
+#tr-chart .tguide{stroke:rgba(255,255,255,.55);stroke-width:1;stroke-dasharray:2 3;pointer-events:none}
+.xl .dot{display:inline-block;width:6px;height:6px;border-radius:2px;margin:0 4px 0 8px;vertical-align:1px}
+.xl{flex-wrap:wrap}
 .tr-cum-big{font-size:40px}
 .tr-cum-svg{height:90px;margin-top:12px}
 .cal{display:grid;grid-template-columns:repeat(15,1fr);gap:4px;margin-top:12px}

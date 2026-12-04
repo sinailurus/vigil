@@ -210,12 +210,13 @@ function chartBars(values) {
 function drawTrendChart(el, d, opts) {
   const W = 600, H = 180, padL = 6, padR = 6, base = H - 12;
   const pts = d.points || [];
-  if (!pts.length) { el.innerHTML = ""; return; }
+  if (!pts.length) { el.innerHTML = ""; trendCtx = null; return; }
   let grid = "";
   for (let i = 1; i < 4; i++) grid += '<line x1="0" y1="' + (i * H / 4).toFixed(1) + '" x2="' + W + '" y2="' + (i * H / 4).toFixed(1) + '" stroke="rgba(255,255,255,.06)" stroke-dasharray="2 5"/>';
   grid += '<line x1="0" y1="' + (base + .5) + '" x2="' + W + '" y2="' + (base + .5) + '" stroke="rgba(255,255,255,.10)"/>';
   let body = "";
   if (d.range === "10m") {
+    trendCtx = null;
     const vals = pts.map(p => opts.mode === "w" ? p.gb_w : p.gb_r);
     const max = Math.max.apply(null, vals) || 1e-9;
     const pp = vals.map((v, i) => [i * (W / Math.max(vals.length - 1, 1)), base - (v / max) * (H - 24)]);
@@ -242,18 +243,106 @@ function drawTrendChart(el, d, opts) {
           const v = p.parts[k] || 0;
           const hh = v / max * (H - 24);
           y -= hh;
-          body += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(hh, 0).toFixed(1) +
+          body += '<rect class="tb" data-i="' + i + '" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(hh, 0).toFixed(1) +
             '" fill="' + PART_COLORS[di % PART_COLORS.length] + '" opacity="' + (di === 0 ? 1 : .8) + '"/>';
         });
       } else {
         const hh = Math.max(1.5, totals[i] / max * (H - 24));
-        body += '<rect x="' + x.toFixed(1) + '" y="' + (base - hh).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hh.toFixed(1) +
+        body += '<rect class="tb" data-i="' + i + '" x="' + x.toFixed(1) + '" y="' + (base - hh).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hh.toFixed(1) +
           '" rx="' + (bw > 4 ? 2 : 0) + '" fill="rgba(143,211,255,.68)"/>';
       }
     });
+    // 透明命中列：占满整列宽×全图高（HIG 44pt 目标），视觉柱不动
+    pts.forEach((p, i) => {
+      const t = dtLabel(p.ts);
+      body += '<rect class="thit" data-i="' + i + '" x="' + (padL + i * step).toFixed(1) + '" y="0" width="' + step.toFixed(1) +
+        '" height="' + H + '" role="button" aria-label="' + esc((d.range === "24h" ? t : t.split(" ")[0]) + " " + fmtGb(totals[i])) + '"/>';
+    });
+    // A 案：读数进 .xl 固定行，图上只留虚线参考线，柱子零遮挡
+    body += '<line id="tr-guide" class="tguide" x1="0" y1="0" x2="0" y2="' + (base + 4) + '" visibility="hidden"/>';
+    trendCtx = { el, pts, totals, devs, stackOn, mode: opts.mode, range: d.range, max, sel: -1,
+      n, step, bw, padL, base, capDefault: null };
   }
   el.innerHTML = grid + body;
 }
+
+let trendCtx = null;
+
+function trendReadout(ctx, i) {
+  const p = ctx.pts[i];
+  const t = dtLabel(p.ts);
+  const date = ctx.range === "24h" ? t : t.split(" ")[0];
+  let left = '<span>' + esc(date) + ' <b>' + fmtGb(ctx.totals[i]) + '</b></span>';
+  let right;
+  if (ctx.stackOn && ctx.devs.length) {
+    right = '<span>' + ctx.devs.map((k, di) =>
+      '<i class="dot" style="background:' + PART_COLORS[di % PART_COLORS.length] + '"></i>' + esc(k) + " " +
+      (p.parts[k] || 0).toFixed(2)).join("") + "</span>";
+  } else {
+    right = '<span>' + (ctx.mode === "w" ? "写入" : "读取") + "</span>";
+  }
+  return left + right;
+}
+
+function trendGuide(ctx, i) {
+  const g = ctx.el.querySelector("#tr-guide");
+  if (!g) return;
+  const x = ctx.padL + i * ctx.step + (ctx.step - ctx.bw) / 2 + ctx.bw / 2;
+  const top = ctx.base - Math.max(1.5, ctx.totals[i] / ctx.max * (ctx.base - 12)) - 6;
+  g.setAttribute("x1", x.toFixed(1)); g.setAttribute("x2", x.toFixed(1));
+  g.setAttribute("y1", Math.max(0, top).toFixed(1));
+  g.setAttribute("visibility", "visible");
+}
+
+function trendClear() {
+  const ctx = trendCtx; if (!ctx || ctx.sel === -1) return;
+  ctx.sel = -1;
+  ctx.el.querySelectorAll(".tb").forEach(b => b.classList.remove("dim", "sel"));
+  const g = ctx.el.querySelector("#tr-guide");
+  if (g) g.setAttribute("visibility", "hidden");
+  $("#tr-cap").textContent = ctx.capDefault || "";
+}
+
+function trendSelect(i) {
+  const ctx = trendCtx; if (!ctx) return;
+  const cap = $("#tr-cap");
+  if (!ctx.capDefault) ctx.capDefault = cap.textContent;
+  if (ctx.sel === i) { trendClear(); return; }
+  ctx.sel = i;
+  ctx.el.querySelectorAll(".tb").forEach(b => {
+    const mine = b.dataset.i == i;
+    b.classList.toggle("dim", !mine);
+    b.classList.toggle("sel", mine);
+  });
+  trendGuide(ctx, i);
+  cap.innerHTML = trendReadout(ctx, i);
+}
+
+(function wireTrendTap() {
+  const el = $("#tr-chart");
+  el.addEventListener("click", e => {
+    const t = e.target.closest(".thit");
+    if (!t) { trendClear(); return; }
+    trendSelect(+t.dataset.i);
+  });
+  el.addEventListener("mouseover", e => {
+    const t = e.target.closest(".thit");
+    if (!t || !trendCtx || trendCtx.sel !== -1) return;
+    const ctx = trendCtx;
+    if (!ctx.capDefault) ctx.capDefault = $("#tr-cap").textContent;
+    trendGuide(ctx, +t.dataset.i);
+    $("#tr-cap").innerHTML = trendReadout(ctx, +t.dataset.i);
+  });
+  el.addEventListener("mouseout", e => {
+    if (!e.target.closest(".thit") || !trendCtx || trendCtx.sel !== -1) return;
+    $("#tr-cap").textContent = trendCtx.capDefault || "";
+    const g = trendCtx.el.querySelector("#tr-guide");
+    if (g) g.setAttribute("visibility", "hidden");
+  });
+  document.addEventListener("click", e => {
+    if (!e.target.closest("#tr-chart")) trendClear();
+  });
+})();
 
 function drawCum(el, points) {
   const W = 300, H = 90;
