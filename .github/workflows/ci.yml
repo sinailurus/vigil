@@ -86,7 +86,7 @@ jobs:
         run: |
           python3 - <<'PY' > release-body.md
           import re, pathlib, os
-          tag = os.environ["GITHUB_REF"].replace("refs/tags/", "")
+          tag = os.environ["GITHUB_REF"].replace("refs/tags/", "").removeprefix("v")
           text = pathlib.Path("CHANGELOG.md").read_text()
           m = re.search(r"## %s[^\n]*\n(.*?)(?=\n## |\Z)" % re.escape(tag), text, re.S)
           print(m.group(1).strip() if m else "详见 CHANGELOG.md")
