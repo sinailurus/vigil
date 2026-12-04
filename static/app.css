@@ -196,6 +196,7 @@ svg.chart{width:100%;display:block;overflow:visible}
 .role-btn{background:none;border:1px dashed rgba(255,255,255,.25);border-radius:999px;
   color:var(--cap);font-size:12px;padding:2px 10px;cursor:pointer}
 .role-btn.set{border-style:solid;border-color:var(--ice-line);color:#dff2ff}
+.role-btn.unk{opacity:.65}
 .pt-stats{margin-top:14px}
 .pt-stats .v{font-size:20px}
 

@@ -133,12 +133,19 @@ def test_mounts_and_roles():
     assert roles["mmcblk0p5"] == {"role": "swap", "role_source": "static"}
     assert roles["mmcblk0boot0"] == {"role": "boot", "role_source": "static"}
 
+    # 真机形态：p7 挂 /overlay（DXP4800 GT 实测）而非 /
+    ov_mounts = [m if m["source"] != "/dev/mmcblk0p7" else
+                 {**m, "mount": "/overlay"} for m in mounts]
+    roles = host.resolve_roles(parts, ov_mounts, swaps, {})
+    assert roles["mmcblk0p7"] == {"role": "system", "role_source": "mounts"}
+
     roles = host.resolve_roles(parts, mounts, swaps, {"mmcblk0p6": "data"})
     assert roles["mmcblk0p6"] == {"role": "data", "role_source": "override"}
 
-    # 挂载表不可读：回落到静态表
+    # 挂载表不可读：回落到静态表（p5/p6/p7 有内置兜底）
     roles = host.resolve_roles(parts, [], swaps, {})
-    assert roles["mmcblk0p7"]["role"] == "unknown"
+    assert roles["mmcblk0p7"] == {"role": "system", "role_source": "static"}
+    assert roles["mmcblk0p6"] == {"role": "logs", "role_source": "static"}
     assert roles["mmcblk0p5"]["role"] == "swap"
 
     # 非法 override 值忽略

@@ -14,8 +14,10 @@ LIFE_LABELS = {i: f"{(i - 1) * 10}~{i * 10}%" for i in range(1, 11)}
 LIFE_LABELS[11] = "超限"
 PRE_EOL_LABELS = {1: "正常", 2: "警告", 3: "紧急"}
 
-# UGOS Pro 的常见布局：p5 是交换分区，其余分区角色靠挂载表与人工修正
-STATIC_ROLES = {5: "swap"}
+# 内置静态兜底（挂载表不可读时用）。依据：Vigil 真机实测（DXP4800 GT，
+# 2026-12-04）+ UGREEN 社区降磨脚本实证 p5=swap；p6/p7 为同一固件家族布局。
+# 固件版本间可能差异，优先级仍低于挂载表与人工修正。
+STATIC_ROLES = {5: "swap", 6: "logs", 7: "system"}
 
 
 def _read_text(path):

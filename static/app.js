@@ -542,7 +542,9 @@ function renderPartitions(d, ov) {
     ["分区", "大小", "挂载", "角色", "本次开机写入", "近 30 天", "占比"].map(h => "<th>" + h + "</th>").join("") +
     "</tr></thead><tbody>" + d.rows.map(r => {
       const roleBtn = r.kind === "boot" ? esc(r.role_label) :
-        '<button type="button" class="role-btn' + (r.role_source === "override" ? " set" : "") + '" data-dev="' + esc(r.dev) + '">' + esc(r.role_label) + "</button>";
+        '<button type="button" class="role-btn' + (r.role_source === "override" ? " set" :
+          r.role === "unknown" ? " unk" : "") + '" data-dev="' + esc(r.dev) + '">' +
+          esc(r.role === "unknown" ? "未标注" : r.role_label) + "</button>";
       return "<tr>" +
         '<td class="num">' + esc(partName(r.dev)) + (r.kind === "boot" || ROLE_SUBS[r.role] ?
           '<span class="sub">' + esc(r.kind === "boot" ? "引导区" : ROLE_SUBS[r.role]) + "</span>" : "") + "</td>" +

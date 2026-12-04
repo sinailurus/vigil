@@ -145,7 +145,7 @@ def resolve_roles(parts, mounts, swaps, override):
                 role = "logs"
             elif fs == "swap":
                 role = "swap"
-            elif t == "/":
+            elif t == "/" or t == "/overlay" or t.startswith("/overlay/"):
                 role = "system"
             elif t == "/boot" or t.startswith("/boot/"):
                 role = "boot"
