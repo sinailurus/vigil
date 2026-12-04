@@ -130,13 +130,15 @@ def main():
             fit_sw = mp.evaluate("""(() => {
               const cap = document.querySelector('#pt-swap-cap');
               const card = cap.closest('.card').getBoundingClientRect();
+              const sub = document.querySelector('#pt-ring-zram-sub');
               return {
                 capIn: cap.scrollWidth <= cap.clientWidth + 2 && cap.getBoundingClientRect().right <= card.right - 6,
-                nb: document.querySelector('#pt-zram').querySelectorAll('.nb').length,
+                ringSub: sub.textContent,
+                ringIn: sub.getBoundingClientRect().right <= card.right - 6,
               };
             })()""")
             check("手机 swap 说明不出卡", fit_sw["capIn"])
-            check("手机 数值单位绑定换行", fit_sw["nb"] >= 1)
+            check("手机 swap 双环数值", " / " in fit_sw["ringSub"] and fit_sw["ringIn"])
             # 二级页：入口 → 说明页 → 返回
             mp.click("#pt-guide-btn")
             mp.wait_for_selector("#view-ptguide:not([hidden])", timeout=8000)

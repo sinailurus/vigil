@@ -558,12 +558,13 @@ function renderPartitions(d, ov) {
     }).join("") + "</tbody></table>";
 
   const sw = ov.swap;
-  $("#pt-swap-state").textContent = sw.emmc_enabled ? "已启用" : "未启用";
   const pill = $("#pt-swap-pill");
   pill.className = "pill" + (sw.emmc_enabled ? " warn" : "");
   pill.innerHTML = "<i></i>" + (sw.emmc_enabled ? "建议关闭" : "eMMC 未承载 swap");
-  $("#pt-swap-used").innerHTML = sw.emmc_enabled ? sw.used_mb + " / " + '<span class="nb">' + sw.total_mb + " MB</span>" : "--";
-  $("#pt-zram").innerHTML = sw.zram_used_mb + " / " + '<span class="nb">' + sw.zram_total_mb + " MB</span>";
+  ring($("#pt-ring-emmc"), $("#pt-ring-emmc-pct"), $("#pt-ring-emmc-sub"),
+    sw.emmc_enabled ? sw.used_mb : 0, sw.emmc_enabled ? sw.total_mb : 0);
+  ring($("#pt-ring-zram"), $("#pt-ring-zram-pct"), $("#pt-ring-zram-sub"),
+    sw.zram_used_mb, sw.zram_total_mb);
   $("#pt-pswp").innerHTML = '<span class="nb">' + sw.pswpout_mb + " MB</span>";
   $("#pt-swap-cap").textContent = sw.emmc_enabled ? "swap 分区 " + esc(sw.dev) + " 落在 eMMC 上，会放大系统盘写入。" :
     "当前 swap 由 ZRAM 承担（内存压缩），不写 eMMC。";
@@ -579,6 +580,15 @@ function renderPartitions(d, ov) {
     ["刷盘节奏", dirty.dirty_writeback_cs != null ? Math.round(dirty.dirty_writeback_cs / 100) + " 秒 / " + Math.round(dirty.dirty_expire_cs / 100) + " 秒" : "--"],
     ["脏页比例", dirty.dirty_ratio != null ? dirty.dirty_ratio + "% / " + dirty.dirty_background_ratio + "%" : "--"],
   ].map(r => "<li><span>" + r[0] + "</span><b>" + esc(r[1]) + "</b></li>").join("");
+}
+
+/* swap 双环：环心=占比，下弧小字=已用/总量（GB=1e9 契约外的 MB 直传） */
+function ring(arc, pctEl, subEl, used, total) {
+  const c = 2 * Math.PI * 41;
+  const pct = total > 0 ? Math.min(100, Math.max(0, used / total * 100)) : 0;
+  arc.setAttribute("stroke-dasharray", (pct / 100 * c).toFixed(1) + " " + c.toFixed(1));
+  pctEl.textContent = total > 0 ? Math.round(pct) + "%" : "--";
+  subEl.textContent = total > 0 ? used + " / " + total + " MB" : "";
 }
 
 async function loadPartitions() {

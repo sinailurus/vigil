@@ -200,6 +200,18 @@ svg.chart{width:100%;display:block;overflow:visible}
 .pt-stats{margin-top:14px}
 .pt-stats .v{font-size:20px}
 
+/* ---------- swap 双环（2026-12-05 拍板：深浅冰蓝，颜色即语义） ---------- */
+.rings{display:flex;gap:14px;justify-content:space-around;margin:14px 0 4px}
+.ring{text-align:center}
+.ring svg{width:118px;height:118px;display:block;margin:0 auto}
+.ring circle{fill:none;stroke-width:9}
+.ring .bgc{stroke:rgba(255,255,255,.09)}
+.ring .fg{stroke-linecap:round;transform:rotate(-90deg);transform-origin:center}
+.ring .cv{font-size:19px;font-weight:600;fill:#fff}
+.ring .cu{font-size:9px;fill:#8b95a5}
+.ring .rt{font-size:11px;color:#8b95a5;margin-top:6px}
+.ring .rt b{display:block;color:#eef3f8;font-size:12px;font-weight:500}
+
 /* ---------- 设置页 ---------- */
 .set-wrap{max-width:640px;width:100%;margin:0 auto}
 .set-card{display:flex;flex-direction:column;gap:22px}

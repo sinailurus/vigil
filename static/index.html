@@ -8,7 +8,7 @@
 <link rel="manifest" href="/static/manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="/static/logo.svg">
 <link rel="apple-touch-icon" href="/static/icon-192.png">
-<link rel="stylesheet" href="/static/app.css?v=20261204d">
+<link rel="stylesheet" href="/static/app.css?v=20261205a">
 </head>
 <body>
 <div class="bg"></div>
@@ -156,10 +156,27 @@
         </article>
         <article class="card s6">
           <div class="card-h"><h2>swap 与换页</h2><span class="pill" id="pt-swap-pill"><i></i>--</span></div>
-          <div class="big sm num" id="pt-swap-state">--</div>
+          <div class="rings" id="pt-rings">
+            <div class="ring">
+              <svg viewBox="0 0 100 100">
+                <circle class="bgc" cx="50" cy="50" r="41"/>
+                <circle class="fg" id="pt-ring-emmc" cx="50" cy="50" r="41" stroke="#2f7fc1"/>
+                <text class="cv" id="pt-ring-emmc-pct" x="50" y="49" text-anchor="middle">--</text>
+                <text class="cu num" id="pt-ring-emmc-sub" x="50" y="63" text-anchor="middle"></text>
+              </svg>
+              <div class="rt">eMMC swap<b>物理写入 · 建议关闭</b></div>
+            </div>
+            <div class="ring">
+              <svg viewBox="0 0 100 100">
+                <circle class="bgc" cx="50" cy="50" r="41"/>
+                <circle class="fg" id="pt-ring-zram" cx="50" cy="50" r="41" stroke="#8fd3ff"/>
+                <text class="cv" id="pt-ring-zram-pct" x="50" y="49" text-anchor="middle">--</text>
+                <text class="cu num" id="pt-ring-zram-sub" x="50" y="63" text-anchor="middle"></text>
+              </svg>
+              <div class="rt">ZRAM<b>内存压缩 · 不伤 eMMC</b></div>
+            </div>
+          </div>
           <div class="stats pt-stats">
-            <div><div class="v num" id="pt-swap-used">--</div><div class="k">eMMC swap 已用</div></div>
-            <div><div class="v num" id="pt-zram">--</div><div class="k">ZRAM 已用</div></div>
             <div><div class="v num" id="pt-pswp">--</div><div class="k">本次开机换出</div></div>
           </div>
           <div class="cap" id="pt-swap-cap" style="margin-top:10px"></div>
@@ -274,6 +291,6 @@
 
 <div id="modal-root"></div>
 <div id="toast-root"></div>
-<script src="/static/app.js?v=20261204d"></script>
+<script src="/static/app.js?v=20261205a"></script>
 </body>
 </html>
