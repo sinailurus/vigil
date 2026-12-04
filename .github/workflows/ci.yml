@@ -76,6 +76,8 @@ jobs:
     needs: [build-push, verify-version]
     if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, 'beta')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - name: 从 CHANGELOG 摘取本版段落
