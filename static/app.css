@@ -37,6 +37,10 @@ button{font-family:inherit}
   border:1px solid transparent;background:transparent;cursor:pointer;position:relative}
 .sbtn svg{width:20px;height:20px}
 .sbtn.on{background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.13);color:#fff}
+.sbtn::after{content:attr(data-tip);position:absolute;left:calc(100% + 12px);top:50%;transform:translateY(-50%);
+  padding:5px 11px;border-radius:10px;white-space:nowrap;background:rgba(16,26,42,.92);
+  border:1px solid var(--line);color:var(--text);font-size:12px;opacity:0;pointer-events:none;transition:opacity .12s}
+.sbtn:hover::after{opacity:1}
 .side .foot{color:var(--dim);font-size:11px}
 
 .main{flex:1;min-width:0;padding:30px 30px 44px 122px;display:flex;flex-direction:column;gap:20px}
