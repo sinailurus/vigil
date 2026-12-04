@@ -8,6 +8,9 @@ PROC_ROOT = os.environ.get("VIGIL_PROC_ROOT", "/proc").rstrip("/")
 SYS_ROOT = os.environ.get("VIGIL_SYS_ROOT", "/sys").rstrip("/")
 DATA_DIR = os.environ.get("VIGIL_DATA_DIR", "/data").rstrip("/")
 PORT = int(os.environ.get("VIGIL_PORT", "8686"))
+# 分享模式（2026-12-05 临时穿透给朋友看）：禁用数据导出与历史清空接口，
+# 前端隐藏对应入口。VIGIL_SHARE_MODE=1 开启；正式版恢复（beta.5+ 默认关）
+SHARE_MODE = os.environ.get("VIGIL_SHARE_MODE", "") == "1"
 
 # 容量单位用十进制（GB=1e9），与 eMMC 标称容量一致
 GB = 1_000_000_000

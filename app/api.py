@@ -160,6 +160,7 @@ def build_overview():
 
     return {
         "version": APP_VERSION,
+        "share_mode": config.SHARE_MODE,
         "now": now,
         "device": {"model": info.get("model") or "", "os": info.get("os") or "",
                    "kernel": info.get("kernel") or "", "uptime_s": int(uptime),
@@ -460,12 +461,16 @@ def reset_wallpaper():
 
 @router.delete("/history")
 def clear_history():
+    if config.SHARE_MODE:
+        raise HTTPException(status_code=404, detail="Not Found")
     store.clear_history(ctx["conn"])
     return {"ok": True}
 
 
 @router.get("/export")
 def export():
+    if config.SHARE_MODE:
+        raise HTTPException(status_code=404, detail="Not Found")
     payload = {
         "app": "vigil", "version": APP_VERSION, "exported_at": _now(),
         "overview": build_overview(),

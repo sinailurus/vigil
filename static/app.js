@@ -740,6 +740,10 @@ async function loadSettingsView() {
       try { await api("/api/history", { method: "DELETE" }); toast("历史已清空"); }
       catch (err) { toast(err.message); }
     });
+    if (state.ov && state.ov.share_mode) {
+      const row = $("#set-clear").closest(".set-row");
+      if (row) row.hidden = true;
+    }
   }
   const ov = state.ov || await api("/api/overview").catch(() => null);
   if (ov) {

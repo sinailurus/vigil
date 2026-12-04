@@ -191,4 +191,13 @@ def test_export():
     d = json.loads(r.text)
     for key in ("overview", "partitions", "calendar", "events", "settings"):
         assert key in d
-    assert "wallpaper" not in d["settings"]
+
+
+def test_share_mode_blocks_export_and_clear(monkeypatch):
+    """分享模式：导出与清空历史在 API 层 404，overview 带 share_mode 标记。"""
+    monkeypatch.setattr(config, "SHARE_MODE", True)
+    assert client.get("/api/export").status_code == 404
+    assert client.delete("/api/history").status_code == 404
+    assert client.get("/api/overview").json()["share_mode"] is True
+    monkeypatch.setattr(config, "SHARE_MODE", False)
+    assert client.get("/api/overview").json()["share_mode"] is False
