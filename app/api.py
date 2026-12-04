@@ -353,6 +353,8 @@ def partitions():
 
 @router.put("/partitions/roles")
 def put_roles(body: dict = Body(...)):
+    if config.SHARE_MODE:
+        raise HTTPException(status_code=404, detail="Not Found")
     if not isinstance(body, dict) or not body:
         raise HTTPException(status_code=422, detail="body 需为 {分区名: 角色}")
     s = config.load_settings()
@@ -407,6 +409,8 @@ class SettingsIn(BaseModel):
 
 @router.put("/settings")
 def put_settings(body: SettingsIn):
+    if config.SHARE_MODE:
+        raise HTTPException(status_code=404, detail="Not Found")
     for v in body.scenario_pe:
         if not (100 <= v <= 100000):
             raise HTTPException(status_code=422, detail="P/E 取值 100 到 100000")
@@ -432,6 +436,8 @@ def put_settings(body: SettingsIn):
 
 @router.post("/wallpaper")
 async def upload_wallpaper(file: UploadFile):
+    if config.SHARE_MODE:
+        raise HTTPException(status_code=404, detail="Not Found")
     if file.content_type not in ("image/jpeg", "image/png"):
         raise HTTPException(status_code=415, detail="壁纸只支持 jpg 或 png")
     data = await file.read()
@@ -450,6 +456,8 @@ async def upload_wallpaper(file: UploadFile):
 
 @router.delete("/wallpaper")
 def reset_wallpaper():
+    if config.SHARE_MODE:
+        raise HTTPException(status_code=404, detail="Not Found")
     path = os.path.join(config.DATA_DIR, "wallpaper.jpg")
     if os.path.exists(path):
         os.remove(path)

@@ -541,7 +541,10 @@ function renderPartitions(d, ov) {
   $("#pt-table").innerHTML = '<table class="pt-tbl"><thead><tr>' +
     ["分区", "大小", "挂载", "角色", "本次开机写入", "近 30 天", "占比"].map(h => "<th>" + h + "</th>").join("") +
     "</tr></thead><tbody>" + d.rows.map(r => {
+      const readOnly = ov && ov.share_mode;
       const roleBtn = r.kind === "boot" ? esc(r.role_label) :
+        readOnly ? '<span class="role-txt' + (r.role === "unknown" ? " mut" : "") + '">' +
+          esc(r.role === "unknown" ? "未标注" : r.role_label) + "</span>" :
         '<button type="button" class="role-btn' + (r.role_source === "override" ? " set" :
           r.role === "unknown" ? " unk" : "") + '" data-dev="' + esc(r.dev) + '">' +
           esc(r.role === "unknown" ? "未标注" : r.role_label) + "</button>";
@@ -712,6 +715,11 @@ async function loadSettingsView() {
   const s = await api("/api/settings");
   state.set = s;
   renderSettingsForm(s);
+  if (state.ov && state.ov.share_mode) {
+    $$("#view-settings .set-group").forEach(g => { g.hidden = true; });
+    $("#set-share-note").hidden = false;
+    return;
+  }
   if (!$("#set-pe")._bound) {
     $("#set-pe")._bound = $("#set-waf")._bound = true;
     ["set-pe", "set-waf", "set-daily", "set-hourly"].forEach(id =>

@@ -194,10 +194,15 @@ def test_export():
 
 
 def test_share_mode_blocks_export_and_clear(monkeypatch):
-    """分享模式：导出与清空历史在 API 层 404，overview 带 share_mode 标记。"""
+    """分享模式：六个写接口全 404（导出/清历史/改设置/标角色/传删壁纸），overview 带 share_mode 标记。"""
     monkeypatch.setattr(config, "SHARE_MODE", True)
     assert client.get("/api/export").status_code == 404
     assert client.delete("/api/history").status_code == 404
+    s = client.get("/api/settings").json()
+    assert client.put("/api/settings", json=s).status_code == 404
+    assert client.put("/api/partitions/roles", json={"mmcblk0p6": "logs"}).status_code == 404
+    assert client.post("/api/wallpaper", files={"file": ("x.png", b"\x89PNG\r\n\x1a\n", "image/png")}).status_code == 404
+    assert client.delete("/api/wallpaper").status_code == 404
     assert client.get("/api/overview").json()["share_mode"] is True
     monkeypatch.setattr(config, "SHARE_MODE", False)
     assert client.get("/api/overview").json()["share_mode"] is False
