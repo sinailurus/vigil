@@ -17,7 +17,10 @@
 html,body{margin:0;padding:0}
 body{min-height:100vh;color:var(--num);
   font:14px/1.5 -apple-system,"PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
-  background:#8fa4b8;-webkit-font-smoothing:antialiased}
+  background:#8fa4b8;-webkit-font-smoothing:antialiased;
+  /* 禁双击缩放手势：日历/图表的点选会引诱连点，夸克等内核会把它当 double-tap zoom
+     把整页送进异常放大态（2026-12-05 真机实锤）。manipulation 保留滚动与捏合缩放 */
+  touch-action:manipulation}
 .bg{position:fixed;inset:0;background:url(bg/wallpaper.jpg) center/cover no-repeat;z-index:-1}
 .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
 button{font-family:inherit}
@@ -169,7 +172,7 @@ svg.chart{width:100%;display:block;overflow:visible}
 .cal .cc:hover{outline:1px solid rgba(255,255,255,.35)}
 .cal .cc.sel{outline:2px solid var(--ice,#8fd3ff);outline-offset:1px}
 .rdate{font-size:12px;color:var(--cap,#8b95a5);margin-right:8px}
-.rval{font-size:17px;font-weight:600;color:#fff}
+.rval{font-size:17px;font-weight:600;color:#fff;margin-right:8px}
 #c-bars .cbhit{cursor:pointer}
 #c-bars .cb.sel{fill:#fff}
 .cal-xl{align-items:center}
