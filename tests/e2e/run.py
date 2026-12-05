@@ -90,7 +90,7 @@ def main():
                 page.wait_for_timeout(200)
                 dc = page.evaluate("document.querySelector('#ov-daily-cap').textContent")
                 import re as _re2
-                check("桌面 每日写入点读", "NaN" not in dc and _re2.search(r"[\d.]+\s+[MG]B", dc) is not None)
+                check("桌面 每日写入点读", "NaN" not in dc and _re2.search(r"[\d.]+\s+[MGT]B", dc) is not None)
             else:
                 check("桌面 每日写入点读", True)
             page.screenshot(path=os.path.join(SHOTS, "desktop-overview.png"), full_page=True)
@@ -105,7 +105,7 @@ def main():
                 page.wait_for_timeout(200)
                 ro = page.evaluate("document.querySelector('#tr-cap').textContent")
                 import re as _re
-                check("桌面 趋势点读读数有效", "NaN" not in ro and _re.search(r"[\d.]+\s+[MG]B", ro) is not None)
+                check("桌面 趋势点读读数有效", "NaN" not in ro and _re.search(r"[\d.]+\s+[MGT]B", ro) is not None)
             else:
                 check("桌面 趋势点读读数有效", True)  # 空数据夹具无柱可点
             # 磨损日历点选：点块后卡头读数显示日期+GB，再点还原

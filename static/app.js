@@ -536,12 +536,12 @@ async function loadProcio() {
   }
   const nowRows = (d.latest && d.latest.rows) || [];
   $("#pi-now-cap").textContent = d.latest
-    ? "最新采样窗 · " + Math.max(0, d.now - d.latest.ts) + " 秒前 · 合计 " + (d.latest.total_mb || 0) + " MB"
+    ? "最新采样窗 · " + Math.max(0, d.now - d.latest.ts) + " 秒前 · 合计 " + fmtGb((d.latest.total_mb || 0) / 1000)
     : "等待首轮采样";
   renderProcioRows($("#pi-now"), nowRows);
   $("#pi-now-empty").hidden = !!d.latest && nowRows.length > 0;
   renderProcioRows($("#pi-24h"), d.top_24h || []);
-  $("#pi-24h-cap").textContent = "合计 " + (d.total_mb_24h || 0) + " MB · 明细保留 2 天";
+  $("#pi-24h-cap").textContent = "合计 " + fmtGb((d.total_mb_24h || 0) / 1000) + " · 明细保留 2 天";
   $("#pi-24h-empty").hidden = (d.top_24h || []).length > 0;
 }
 
@@ -549,7 +549,8 @@ function renderProcioRows(el, rows) {
   const max = Math.max.apply(null, rows.map(r => r.mb)) || 1e-9;
   el.innerHTML = rows.map(r =>
     '<div class="r"><span class="t">' + esc(r.comm) + '</span><span class="bar"><i style="width:' +
-    Math.max(3, r.mb / max * 100).toFixed(1) + '%"></i></span><span class="v num">' + r.mb + " MB</span></div>").join("");
+    Math.max(3, r.mb / max * 100).toFixed(1) + '%"></i></span><span class="v num">' +
+    fmtGb(r.mb / 1000) + "</span></div>").join("");
 }
 
 /* ---------- 趋势 ---------- */
