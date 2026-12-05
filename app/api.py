@@ -355,6 +355,7 @@ def procio_view():
         "total": p.get("total", 0),
         "latest": p.get("latest"),
         "proc_reader_ts": ctx["sampler"].proc_reader_ts,
+        "proc_rounds": ctx["sampler"]._proc_rounds,
         "tick_count": ctx["sampler"].tick_count,
         "last_sample_ts": ctx["sampler"].last_sample_ts,
         "top_24h": [{"comm": r["comm"], "mb": round(r["kb"] * 1024 / config.MB, 2)} for r in top],

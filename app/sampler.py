@@ -99,6 +99,7 @@ class Sampler:
         self._proc_stop = threading.Event()
         self.proc_reader_ts = None   # 进程采样线程最近完成时刻（健康心跳）
         self._proc_last_err = 0.0
+        self._proc_rounds = 0        # 进程采样轮次计数：区分线程死/轮次卡/每轮失败
         self.tick_count = 0
         self._wake = threading.Event()  # API 请求即唤醒：页面打开立即回快档，不等闲置长等待到期
 
@@ -156,9 +157,12 @@ class Sampler:
                 continue
             try:
                 pio = self._snapshot_with_timeout()
+                # capable 直接从快照推导（pid 1 可读=权限齐）：父线程内不再有任何
+                # procfs 读取——capable() 原实现读 /proc/1/io，同样可能被挂起点拖死
+                # （v0.2.6 仍停滞 499 秒的剩余嫌疑，2026-12-05 深夜清零）
                 with self.io_lock:
                     self.io_readable, self.io_total = pio["readable"], pio["total"]
-                    self.io_capable = procio.capable()
+                    self.io_capable = 1 in pio["snap"]
                     rows = proc_io_diff(self.prev_io, pio["snap"], pio["comms"])
                     for name, b in rows.items():
                         self.io_acc[name] = self.io_acc.get(name, 0) + b
@@ -171,6 +175,7 @@ class Sampler:
                     self.proc_reader_ts = now
             except Exception as e:  # 单轮失败不影响线程存活；记事件限频可见
                 self._proc_note_error(type(e).__name__)
+            self._proc_rounds += 1
             self._proc_wake.wait(interval)
             self._proc_wake.clear()
 

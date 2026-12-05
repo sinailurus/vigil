@@ -536,10 +536,16 @@ async function loadProcio() {
   }
   const nowRows = (d.latest && d.latest.rows) || [];
   const readerAge = d.proc_reader_ts ? Math.max(0, d.now - d.proc_reader_ts) : null;
+  const rounds = d.proc_rounds || 0;
+  const heart = readerAge != null
+    ? (readerAge <= 300 ? "正常" : "停滞 " + readerAge + " 秒")
+    : "未启动";
   $("#pi-now-cap").textContent = d.latest
     ? "最新采样窗 · " + Math.max(0, d.now - d.latest.ts) + " 秒前 · 合计 " + fmtGb((d.latest.total_mb || 0) / 1000) +
-      (readerAge != null ? " · 采样心跳 " + (readerAge <= 300 ? "正常" : "停滞 " + readerAge + " 秒") : "")
-    : (readerAge != null ? "等待首轮差分 · 采样心跳 " + (readerAge <= 300 ? "正常" : "停滞 " + readerAge + " 秒") : "等待首轮采样");
+      " · 采样心跳 " + heart + "（第 " + rounds + " 轮）"
+    : (readerAge != null
+        ? "等待首轮差分 · 采样心跳 " + heart + "（第 " + rounds + " 轮）"
+        : "等待首轮采样");
   renderProcioRows($("#pi-now"), nowRows);
   $("#pi-now-empty").hidden = !!d.latest && nowRows.length > 0;
   renderProcioRows($("#pi-24h"), d.top_24h || []);
