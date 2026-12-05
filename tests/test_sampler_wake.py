@@ -117,6 +117,32 @@ def test_snapshot_normal_path(tmp_path, monkeypatch):
     assert pio["total"] >= 0
 
 
+def test_snapshot_no_fd_leak(tmp_path, monkeypatch):
+    """fd 纪律：连续快照后 /proc/self/fd 数量不得增长。
+
+    v0.2.5~0.2.7 早期实现的 parent_conn 从不关闭——每轮漏一条 fd，默认上限
+    1024，长期跑必耗尽导致 fork 全挂（全局 review 2026-12-05 揪出）。
+    """
+    s = _make_sampler(tmp_path, monkeypatch)
+    fd_dir = "/proc/self/fd"
+
+    def fd_count():
+        try:
+            return len(os.listdir(fd_dir))
+        except OSError:
+            return -1
+
+    for _ in range(3):
+        s._snapshot_with_timeout(timeout=8.0)      # 预热（导入期 fd 稳定）
+    before = fd_count()
+    if before < 0:
+        return  # 非 Linux 环境跳过
+    for _ in range(30):
+        s._snapshot_with_timeout(timeout=8.0)
+    after = fd_count()
+    assert after <= before + 2, f"fd 泄漏：{before} -> {after}"
+
+
 def test_proc_loop_survives_settings_errors(tmp_path, monkeypatch):
     """线程永活纪律：get_settings 撞 DB 锁抛异常绝不能退出 _proc_loop。
 

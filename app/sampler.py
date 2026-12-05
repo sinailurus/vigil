@@ -190,27 +190,52 @@ class Sampler:
             pass
 
     def _snapshot_with_timeout(self, timeout=8.0):
-        """子进程读 /proc 快照，超时 terminate。
+        """子进程读 /proc 快照，超时杀掉换新。
 
-        D 状态进程会让内核态 read 永久挂起（kill -9 也要等它出 D），所以子
-        进程可能变僵尸——父进程继续运行，下一轮 fork 新子进程即可。
+        三条纪律（2026-12-05 全局 review 沉淀）：
+        - fd 纪律：parent_conn 必须 finally 关闭——每轮一条 fd，不关一天
+          泄漏上千条，默认上限 1024，长期跑必耗尽导致 fork 全挂
+        - recv 轮询：管道缓冲有限（Linux 64KB），进程数多时快照可能超缓冲，
+          子进程 send 阻塞、父进程 join 不收数据=假超时——父端必须边等边收
+        - D 状态收尾：SIGTERM/SIGKILL 都杀不掉内核态挂起的进程（要等它出 D
+          才死），挂死子进程先 terminate 再 kill 分级处理，残尸交给内核
         """
         ctx = mp.get_context("fork")
         parent_conn, child_conn = ctx.Pipe(duplex=False)
         p = ctx.Process(target=_proc_snapshot_child, args=(child_conn,), daemon=True)
         p.start()
         child_conn.close()
-        p.join(timeout=timeout)
-        if p.is_alive():
-            p.terminate()
-            p.join(timeout=3)
-            raise TimeoutError("proc snapshot exceeded %.0fs (likely D-state process)" % timeout)
+        pio = None
         try:
-            if parent_conn.poll(0):
-                return parent_conn.recv()
-        except (EOFError, OSError):
-            pass
-        raise RuntimeError("proc snapshot child died without data")
+            deadline = time.time() + timeout
+            while time.time() < deadline:
+                remaining = deadline - time.time()
+                if parent_conn.poll(min(0.5, max(remaining, 0.01))):
+                    try:
+                        pio = parent_conn.recv()
+                    except (EOFError, OSError):
+                        pio = None
+                    break
+                if not p.is_alive() and not parent_conn.poll(0.2):
+                    break  # 子进程已退出且无数据：读快照失败
+            if pio is None:
+                raise TimeoutError(
+                    "proc snapshot not returned in %.0fs (slow/d-state process or child died)" % timeout)
+            return pio
+        finally:
+            try:
+                if p.is_alive():
+                    p.terminate()
+                    p.join(timeout=1)
+                    if p.is_alive():
+                        p.kill()
+                        p.join(timeout=1)
+            except Exception:
+                pass
+            try:
+                parent_conn.close()
+            except Exception:
+                pass
 
     # ---------- 主逻辑 ----------
     def tick(self):
