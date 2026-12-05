@@ -115,6 +115,9 @@ def main():
                 page.wait_for_timeout(200)
                 cc = page.evaluate("document.querySelector('#tr-cal-cap').textContent")
                 check("桌面 日历点选读数", "GB" in cc)
+                # 回归防线：选中态不得撑宽日历（outline 曾把 1fr 列 min-content 撑到 130px）
+                fit = page.evaluate("(() => { const c = document.querySelector('#tr-cal').closest('.card'); return {cal: document.querySelector('#tr-cal').scrollWidth, card: c.offsetWidth}; })()")
+                check("桌面 日历点选不撑宽", fit["cal"] <= fit["card"] + 2)
             else:
                 check("桌面 日历点选读数", True)
             page.screenshot(path=os.path.join(SHOTS, "desktop-trends.png"), full_page=True)

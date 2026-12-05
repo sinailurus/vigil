@@ -168,9 +168,12 @@ svg.chart{width:100%;display:block;overflow:visible}
 .tr-cum-big{font-size:40px}
 .tr-cum-svg{height:90px;margin-top:12px}
 .cal{display:grid;grid-template-columns:repeat(15,1fr);gap:4px;margin-top:12px}
-.cal .cc{aspect-ratio:1;border-radius:4px;background:rgba(255,255,255,.06);cursor:pointer}
-.cal .cc:hover{outline:1px solid rgba(255,255,255,.35)}
-.cal .cc.sel{outline:2px solid var(--ice,#8fd3ff);outline-offset:1px}
+/* min-width:0 锁死 1fr 列的 auto 最小尺寸：选中态 outline 曾把 min-content 撑到 130px
+   （aspect-ratio 网格项 + outline 的 Chromium 布局异常，2026-12-05 真机+本地双实锤），
+   选中/悬停高亮一律用 inset box-shadow，在格子内部绘制，绝不外溢参与尺寸计算 */
+.cal .cc{aspect-ratio:1;border-radius:4px;background:rgba(255,255,255,.06);cursor:pointer;min-width:0}
+.cal .cc:hover{box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
+.cal .cc.sel{box-shadow:inset 0 0 0 2px var(--ice,#8fd3ff)}
 .rdate{font-size:12px;color:var(--cap,#8b95a5);margin-right:8px}
 .rval{font-size:17px;font-weight:600;color:#fff;margin-right:8px}
 #c-bars .cbhit{cursor:pointer}
