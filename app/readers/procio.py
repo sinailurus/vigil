@@ -51,3 +51,22 @@ def capable():
             return b"write_bytes" in f.read()
     except OSError:
         return False
+
+
+CAP_SYS_PTRACE_BIT = 1 << 19  # 0x80000
+
+
+def has_sys_ptrace():
+    """容器内自证：CapEff 是否含 CAP_SYS_PTRACE。
+
+    读 /proc/self/status 无需任何权限，用于区分「部署器丢了 cap_add」与
+    「能力在但内核安全模块（yama/AppArmor）拦截」两种失败。
+    """
+    try:
+        with open(os.path.join(config.PROC_ROOT, "self", "status"), "rb") as f:
+            for line in f:
+                if line.startswith(b"CapEff:"):
+                    return bool(int(line.split()[1], 16) & CAP_SYS_PTRACE_BIT)
+    except (OSError, ValueError, IndexError):
+        pass
+    return False

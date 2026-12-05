@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import APP_VERSION, config, scenarios, store
-from .readers import ROLE_LABELS, blockio, emmc, host
+from .readers import ROLE_LABELS, blockio, emmc, host, procio
 
 router = APIRouter(prefix="/api")
 ctx = {}  # main.py 注入 {"conn":…, "sampler":…}
@@ -340,7 +340,7 @@ def overview():
 
 
 @router.get("/procio")
-def procio():
+def procio_view():
     """写入来源：实时排行 + 24 小时聚合。分享模式整页禁用（进程名属隐私面）。"""
     if config.SHARE_MODE:
         raise HTTPException(status_code=404, detail="Not Found")
@@ -350,6 +350,7 @@ def procio():
     top = store.proc_top(ctx["conn"], now - 86400, 15)
     return {
         "capable": p.get("capable", False),
+        "cap_sys_ptrace": procio.has_sys_ptrace(),
         "readable": p.get("readable", 0),
         "total": p.get("total", 0),
         "latest": p.get("latest"),

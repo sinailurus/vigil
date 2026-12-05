@@ -1,5 +1,9 @@
 # 更新日志
 
+## 0.2.2 - 2026-12-05
+- 写入来源权限诊断进页面：容器自证 CapEff 是否含 SYS_PTRACE（读自身 status 无需权限），引导条按结果分流——「cap_add 未被部署器应用（建议换 privileged: true）」或「能力在但内核安全模块拦截（建议 apparmor=unconfined）」
+- 单测 +1（CapEff 位判定）
+
 ## 0.2.1 - 2026-12-05
 - 修复手机端点击磨损日历格后整卡布局异常放大：选中/悬停高亮从 outline 改为 inset box-shadow，并给日历格锁 min-width:0（outline 会把 aspect-ratio 网格项的 1fr 列最小尺寸撑到约 130px，本地手机视口复现+五步隔离实验定位）
 - e2e 补「点选不撑宽」回归断言

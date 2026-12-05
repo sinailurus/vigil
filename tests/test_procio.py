@@ -62,6 +62,21 @@ def test_capable_true_when_init_readable(tmp_path, monkeypatch):
     assert procio.capable() is True
 
 
+def test_has_sys_ptrace_bit(monkeypatch):
+    """CapEff bit19 自证：docker 默认能力集无 SYS_PTRACE → False，含 0x80000 → True。"""
+    monkeypatch.setattr(config, "PROC_ROOT", str("/proc-nonexist"))
+    assert procio.has_sys_ptrace() is False
+    root = "/tmp/vigil-procio-self"
+    os.makedirs(os.path.join(root, "self"), exist_ok=True)
+    with open(os.path.join(root, "self", "status"), "w") as f:
+        f.write("Name:\tpython3\nCapEff:\t00000000a80425fb\n")   # docker 默认集，无 bit19
+    monkeypatch.setattr(config, "PROC_ROOT", root)
+    assert procio.has_sys_ptrace() is False
+    with open(os.path.join(root, "self", "status"), "w") as f:
+        f.write("Name:\tpython3\nCapEff:\t000001ffffffffff\n")   # 全能力集，含 bit19
+    assert procio.has_sys_ptrace() is True
+
+
 def test_store_proc_roundtrip(tmp_path):
     conn = store.open_db(os.path.join(tmp_path, "vigil.db"))
     now = int(time.time())
