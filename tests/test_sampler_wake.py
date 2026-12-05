@@ -87,13 +87,14 @@ def test_snapshot_timeout_kills_child(tmp_path, monkeypatch):
 
     真机背景（2026-12-05）：读 D 状态进程的 io 会永久挂起，v0.2.4 心跳停滞
     354 秒——procfs 内核态 read 无法用线程超时/信号打断，只能子进程隔离。
-    subprocess 引擎下 monkeypatch 够不到独立解释器，改注入 sleep 版子代码。
+    独立解释器子进程 monkeypatch 够不到，用 script 参数注入 sleep 脚本。
     """
     s = _make_sampler(tmp_path, monkeypatch)
-    slow_code = "import time, sys\ntime.sleep(30)\nprint('{}')\n"
+    slow = tmp_path / "slow_snap.py"
+    slow.write_text("import time\nprint('null')\ntime.sleep(30)\n")
     t0 = time.time()
     try:
-        s._snapshot_with_timeout(timeout=0.5, child_code=slow_code)
+        s._snapshot_with_timeout(timeout=0.5, script=str(slow))
         raised = False
     except TimeoutError:
         raised = True
@@ -102,6 +103,18 @@ def test_snapshot_timeout_kills_child(tmp_path, monkeypatch):
     # 快照函数仍可用于下一轮（父进程未被拖死）
     pio = s._snapshot_with_timeout(timeout=8.0)
     assert "snap" in pio
+
+
+def test_snapshot_json_keys_are_int(tmp_path, monkeypatch):
+    """JSON 回传键转 int 回归：不转则 proc_io_diff 永远差不出数据（隐藏 bug）。
+
+    JSON 对象键只能为字符串；mp/pickle 时代键是 int，换 JSON 引擎后必须由
+    父进程转回，否则 for pid, w in cur.items() 里 prev.get(pid) 永远 miss。
+    """
+    s = _make_sampler(tmp_path, monkeypatch)
+    pio = s._snapshot_with_timeout(timeout=8.0)
+    assert all(isinstance(k, int) for k in pio["snap"].keys())
+    assert all(isinstance(k, int) for k in pio["comms"].keys())
 
 
 def test_snapshot_normal_path(tmp_path, monkeypatch):

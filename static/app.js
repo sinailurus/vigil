@@ -525,12 +525,10 @@ function showScenario() {
 async function loadProcio() {
   const d = await api("/api/procio");
   const banner = $("#pi-banner");
-  if (!d.capable) {
+  if (!d.cap_sys_ptrace) {
     banner.hidden = false;
-    banner.innerHTML = d.cap_sys_ptrace
-      ? "容器已有 SYS_PTRACE 能力，但读不到宿主进程（内核安全模块拦截）。可在 compose 服务段加 <b>security_opt: [\"apparmor=unconfined\"]</b> 后重新部署再试。"
-      : "容器缺少 SYS_PTRACE 能力（读到 " + d.readable + "/" + d.total +
-        "）——cap_add 没有被部署器应用。重新部署重试一次；仍不行就把 cap_add 段换成 <b>privileged: true</b> 再重新部署。";
+    banner.innerHTML = "容器缺少 SYS_PTRACE 能力，读不到宿主进程写入明细（页面其余功能不受影响）。"
+      + "compose 服务段加 <b>cap_add: [SYS_PTRACE]</b> 后重新部署（重建容器）；部署器吞掉配置就换 <b>privileged: true</b>。";
   } else {
     banner.hidden = true;
   }

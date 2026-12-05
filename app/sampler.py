@@ -14,6 +14,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 from datetime import datetime, timedelta
 
 from . import config, store
@@ -45,33 +46,6 @@ def proc_io_diff(prev, cur, comms):
             name = comms.get(pid) or f"pid{pid}"
             out[name] = out.get(name, 0) + d
     return out
-
-
-def _proc_snapshot_child(child_conn):
-    """子进程入口（mp 引擎，已弃用，保留供回退参考）。"""
-    try:
-        snap = procio.read_proc_io()
-        child_conn.send(snap)
-    except Exception:
-        pass
-    finally:
-        try:
-            child_conn.close()
-        except Exception:
-            pass
-        os._exit(0)  # 硬退出，避免 fork 复制的线程状态干扰回收
-
-
-# subprocess 引擎的子进程代码：独立解释器执行，import 同一份实现（零分叉）。
-# 不依赖 multiprocessing 的任何机制（信号量/管道对/fork 协议）——execve 是
-# 容器环境必须放行的系统调用，无黑盒（2026-12-05 真机：mp 引擎每轮立即
-# 抛 ValueError，环境差异不明，整类消除）。
-_SNAP_CHILD_CODE = (
-    "import sys, json\n"
-    "sys.path.insert(0, '.')\n"
-    "from app.readers import procio\n"
-    "print(json.dumps(procio.read_proc_io()))\n"
-)
 
 
 class Sampler:
@@ -186,7 +160,7 @@ class Sampler:
                                       "total_mb": round(sum(b for _, b in rows) / config.MB, 2)}
                     self.proc_reader_ts = now
             except Exception as e:  # 单轮失败不影响线程存活；记事件限频可见
-                self._proc_note_error(f"{type(e).__name__}: {str(e)[:120]}")
+                self._proc_note_error(f"{type(e).__name__}: {str(e)[:120]}\n{traceback.format_exc()[-600:]}")
             self._proc_rounds += 1
             self._proc_wake.wait(interval)
             self._proc_wake.clear()
@@ -201,18 +175,22 @@ class Sampler:
         except Exception:
             pass
 
-    def _snapshot_with_timeout(self, timeout=8.0, child_code=_SNAP_CHILD_CODE):
-        """独立解释器子进程读 /proc 快照（subprocess 引擎），超时杀掉换新。
+    def _snapshot_with_timeout(self, timeout=8.0, script=None):
+        """独立解释器子进程读 /proc 快照，超时杀掉换新（subprocess 引擎）。
 
-        三条纪律（2026-12-05 全局 review 沉淀）：
-        - 资源纪律：Popen 管道由 communicate 收尾，超时路径 kill+兜底回收
-        - 真超时：D 状态进程让内核态 read 永久挂起（信号也无效），杀掉换新
-        - 复用实现：子进程 import 同一份 procio，代码零分叉
+        调用形态（2026-12-05 真机迭代定稿）：绝对路径脚本 + 显式 PYTHONPATH，
+        不依赖继承 cwd（script 参数供测试注入慢脚本验证超时路径）；JSON 回
+        传，键由父进程转回 int（JSON 对象键只能为字符串，不转则差分永远为
+        空——隐藏 bug 修复）。
         """
-        import subprocess
+        base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if script is None:
+            script = os.path.join(base, "app", "readers", "snap_child.py")
+        env = dict(os.environ)
+        env["PYTHONPATH"] = base + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         proc = subprocess.Popen(
-            [sys.executable, "-c", child_code],
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            [sys.executable, script],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
         try:
             out, err = proc.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
@@ -227,8 +205,10 @@ class Sampler:
             tail = (err or b"")[-200:].decode(errors="replace").strip()
             raise RuntimeError(f"snapshot child rc={proc.returncode} {tail}")
         pio = json.loads(out)
-        if not isinstance(pio, dict) or "snap" not in pio:
-            raise ValueError("snapshot payload malformed")
+        pio["snap"] = {int(k): int(v) for k, v in pio.get("snap", {}).items()}
+        pio["comms"] = {int(k): str(v) for k, v in pio.get("comms", {}).items()}
+        pio["readable"] = int(pio.get("readable", 0))
+        pio["total"] = int(pio.get("total", 0))
         return pio
 
     # ---------- 主逻辑 ----------
