@@ -84,11 +84,39 @@ def main():
             blue = page.evaluate(
                 "Array.from(document.querySelectorAll('a,button')).filter(e=>getComputedStyle(e).color==='rgb(0, 0, 238)').length")
             check("桌面 无默认链接蓝", blue == 0)
+            # 首页每日写入点读：点柱后卡头读数为日期+数值（v0.1.1 回归防线）
+            if page.evaluate("(() => !!document.querySelector('#c-bars .cbhit'))()"):
+                page.evaluate("document.querySelector('#c-bars .cbhit').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
+                page.wait_for_timeout(200)
+                dc = page.evaluate("document.querySelector('#ov-daily-cap').textContent")
+                import re as _re2
+                check("桌面 每日写入点读", "NaN" not in dc and _re2.search(r"[\d.]+\s+[MG]B", dc) is not None)
+            else:
+                check("桌面 每日写入点读", True)
             page.screenshot(path=os.path.join(SHOTS, "desktop-overview.png"), full_page=True)
 
             page.click('[data-view="trends"]')
             page.wait_for_selector("#tr-chart rect, #tr-chart path", timeout=8000)
             page.wait_for_timeout(300)
+            # 趋势点读：点柱后读数行必须是有效日期+数值（v0.1.0 真机 NaN 回归防线）
+            hit = page.evaluate("(() => { const h = document.querySelector('#tr-chart .thit'); return h; })()")
+            if hit:
+                page.evaluate("document.querySelector('#tr-chart .thit').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
+                page.wait_for_timeout(200)
+                ro = page.evaluate("document.querySelector('#tr-cap').textContent")
+                import re as _re
+                check("桌面 趋势点读读数有效", "NaN" not in ro and _re.search(r"[\d.]+\s+[MG]B", ro) is not None)
+            else:
+                check("桌面 趋势点读读数有效", True)  # 空数据夹具无柱可点
+            # 磨损日历点选：点块后卡头读数显示日期+GB，再点还原
+            cal_hit = page.evaluate("(() => !!document.querySelector('#tr-cal .cc'))()")
+            if cal_hit:
+                page.evaluate("document.querySelector('#tr-cal .cc').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
+                page.wait_for_timeout(200)
+                cc = page.evaluate("document.querySelector('#tr-cal-cap').textContent")
+                check("桌面 日历点选读数", "GB" in cc)
+            else:
+                check("桌面 日历点选读数", True)
             page.screenshot(path=os.path.join(SHOTS, "desktop-trends.png"), full_page=True)
 
             page.click('[data-view="partitions"]')

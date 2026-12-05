@@ -201,11 +201,17 @@ function chartBars(values) {
   values.forEach((v, i) => {
     const h = Math.max(2, v / max * 100);
     const x = 8 + i * gap + (gap - bw) / 2, today = i === n - 1;
-    s += '<rect x="' + x.toFixed(1) + '" y="' + (base - h).toFixed(1) + '" width="' + bw + '" height="' + h.toFixed(1) +
+    s += '<rect class="cb" data-i="' + i + '" x="' + x.toFixed(1) + '" y="' + (base - h).toFixed(1) + '" width="' + bw + '" height="' + h.toFixed(1) +
       '" rx="3" fill="' + (today ? "#8fd3ff" : "rgba(143,211,255,.62)") + '"/>';
     if (today) s += '<circle cx="' + (x + bw / 2).toFixed(1) + '" cy="' + (base - h - 7).toFixed(1) + '" r="2.4" fill="#fff"/>';
   });
   s += '<line x1="4" y1="' + (base + .5) + '" x2="' + (W - 4) + '" y2="' + (base + .5) + '" stroke="rgba(255,255,255,.10)"/>';
+  // 透明命中列：与趋势页同款点读交互
+  values.forEach((v, i) => {
+    const x = 8 + i * gap;
+    s += '<rect class="cbhit" data-i="' + i + '" x="' + x.toFixed(1) + '" y="0" width="' + gap.toFixed(1) +
+      '" height="124" fill="transparent"/>';
+  });
   return s;
 }
 
@@ -256,7 +262,7 @@ function drawTrendChart(el, d, opts) {
     });
     // 透明命中列：占满整列宽×全图高（HIG 44pt 目标），视觉柱不动
     pts.forEach((p, i) => {
-      const t = dtLabel(p.ts);
+      const t = dtLabel(p.t);
       body += '<rect class="thit" data-i="' + i + '" x="' + (padL + i * step).toFixed(1) + '" y="0" width="' + step.toFixed(1) +
         '" height="' + H + '" role="button" aria-label="' + esc((d.range === "24h" ? t : t.split(" ")[0]) + " " + fmtGb(totals[i])) + '"/>';
     });
@@ -272,9 +278,9 @@ let trendCtx = null;
 
 function trendReadout(ctx, i) {
   const p = ctx.pts[i];
-  const t = dtLabel(p.ts);
+  const t = dtLabel(p.t);
   const date = ctx.range === "24h" ? t : t.split(" ")[0];
-  let left = '<span>' + esc(date) + ' <b>' + fmtGb(ctx.totals[i]) + '</b></span>';
+  let left = '<span class="rdate">' + esc(date) + '</span><span class="rval num">' + fmtGb(ctx.totals[i]) + '</span>';
   let right;
   if (ctx.stackOn && ctx.devs.length) {
     right = '<span>' + ctx.devs.map((k, di) =>
@@ -464,6 +470,34 @@ function renderOverview(d) {
   $("#ov-daily-cap").textContent = "近 " + d.daily.period_days + " 天 · 均 " +
     (d.daily.avg_gb != null ? d.daily.avg_gb.toFixed(1) : "--") + " GB/天";
   $("#c-bars").innerHTML = chartBars(days.map(x => x.gb));
+  $("#c-bars")._days = days;
+  if (!$("#c-bars")._bound) {
+    $("#c-bars")._bound = true;
+    $("#c-bars").addEventListener("click", e => {
+      const barsEl = $("#c-bars");
+      const daysRef = barsEl._days || [];
+      const cap = $("#ov-daily-cap");
+      const hit = e.target.closest(".cbhit");
+      if (!hit || !daysRef.length) {
+        barsEl.querySelectorAll(".cb").forEach(b => b.classList.remove("sel"));
+        if (cap.dataset.def) cap.textContent = cap.dataset.def;
+        return;
+      }
+      const i = +hit.dataset.i;
+      if (!cap.dataset.def) cap.dataset.def = cap.textContent;
+      const bars = barsEl.querySelectorAll(".cb");
+      if (cap.dataset.sel !== "" && cap.dataset.sel == i) {
+        cap.dataset.sel = "";
+        bars.forEach(b => b.classList.remove("sel"));
+        cap.textContent = cap.dataset.def;
+        return;
+      }
+      cap.dataset.sel = i;
+      bars.forEach((b, bi) => b.classList.toggle("sel", bi === i));
+      cap.innerHTML = '<span class="rdate">' + esc(daysRef[i].date) + '</span><span class="rval num">' +
+        fmtGb(daysRef[i].gb) + "</span>";
+    });
+  }
   $("#ov-xl").innerHTML = days.length ?
     [0, 0.25, 0.5, 0.75, 1].map(k => "<span>" + days[Math.round(k * (days.length - 1))].date.slice(5) + "</span>").join("") : "";
 }
@@ -507,11 +541,36 @@ async function loadTrends() {
 
   const days = cal.days || [];
   const max = Math.max.apply(null, days.map(x => x.gb)) || 1e-9;
-  $("#tr-cal").innerHTML = days.map(x => {
+  $("#tr-cal").innerHTML = days.map((x, i) => {
     const a = x.gb > 0 ? 0.15 + 0.85 * (x.gb / max) : 0;
-    return '<div class="cc" style="' + (x.gb > 0 ? "background:rgba(143,211,255," + a.toFixed(2) + ")" : "") +
+    return '<div class="cc" role="button" tabindex="0" data-i="' + i + '" aria-label="' + esc(x.date) + '" style="' +
+      (x.gb > 0 ? "background:rgba(143,211,255," + a.toFixed(2) + ")" : "") +
       '" title="' + x.date + " · " + x.gb.toFixed(1) + " GB · " + x.tier_label + '"></div>';
   }).join("");
+  if (!$("#tr-cal")._bound) {
+    $("#tr-cal")._bound = true;
+    $("#tr-cal").addEventListener("click", e => {
+      const c = e.target.closest(".cc");
+      if (!c) return;
+      calSelect(+c.dataset.i);
+    });
+  }
+  function calSelect(i) {
+    const blocks = $$("#tr-cal .cc");
+    const cap = $("#tr-cal-cap");
+    if (!cap.dataset.def) cap.dataset.def = cap.textContent;
+    if (cap.dataset.sel !== "" && cap.dataset.sel == i) {
+      cap.dataset.sel = "";
+      blocks.forEach(b => b.classList.remove("sel"));
+      cap.textContent = cap.dataset.def;
+      return;
+    }
+    cap.dataset.sel = i;
+    const x = days[i];
+    blocks.forEach((b, bi) => b.classList.toggle("sel", bi === i));
+    cap.innerHTML = '<span class="rdate">' + esc(x.date) + '</span><span class="rval num">' + x.gb.toFixed(1) +
+      ' GB</span><span class="rdate">' + esc(x.tier_label) + "</span>";
+  }
   $("#tr-cal-from").textContent = days.length ? days[0].date.slice(5) : "";
   $("#tr-cal-to").textContent = days.length ? days[days.length - 1].date.slice(5) : "";
 

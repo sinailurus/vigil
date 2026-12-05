@@ -165,8 +165,13 @@ svg.chart{width:100%;display:block;overflow:visible}
 .tr-cum-big{font-size:40px}
 .tr-cum-svg{height:90px;margin-top:12px}
 .cal{display:grid;grid-template-columns:repeat(15,1fr);gap:4px;margin-top:12px}
-.cal .cc{aspect-ratio:1;border-radius:4px;background:rgba(255,255,255,.06)}
+.cal .cc{aspect-ratio:1;border-radius:4px;background:rgba(255,255,255,.06);cursor:pointer}
 .cal .cc:hover{outline:1px solid rgba(255,255,255,.35)}
+.cal .cc.sel{outline:2px solid var(--ice,#8fd3ff);outline-offset:1px}
+.rdate{font-size:12px;color:var(--cap,#8b95a5);margin-right:8px}
+.rval{font-size:17px;font-weight:600;color:#fff}
+#c-bars .cbhit{cursor:pointer}
+#c-bars .cb.sel{fill:#fff}
 .cal-xl{align-items:center}
 .ev-list{list-style:none;margin:8px 0 0;padding:0}
 .ev-list li{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:baseline;
