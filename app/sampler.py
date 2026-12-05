@@ -137,6 +137,11 @@ class Sampler:
         （TASK_UNINTERRUPTIBLE 不响应 EINTR，v0.2.4 真机心跳停滞 354 秒实锤
         首轮可过、次轮挂死）。因此快照读取放进子进程，超时即杀、下轮换新——
         主进程永不阻塞。仅 Linux（容器环境）。
+
+        线程永活纪律（2026-12-05 v0.2.5 真机复盘）：轮次内任何一步（含
+        get_settings 的 DB 读取）失败都只跳过本轮，绝不退出线程——v0.2.5
+        的 get_settings 撞落盘写锁抛异常走外层 break，心跳冻结形态与挂死
+        一致且事件表无痕，真机 356 秒停滞由此而来。
         """
         while not self._proc_stop.is_set():
             try:
@@ -144,33 +149,40 @@ class Sampler:
                 interval = (s["idle_interval_s"]
                             if time.time() - self.last_request_ts > s["idle_after_s"]
                             else s["live_interval_s"])
-                try:
-                    pio = self._snapshot_with_timeout()
-                    with self.io_lock:
-                        self.io_readable, self.io_total = pio["readable"], pio["total"]
-                        self.io_capable = procio.capable()
-                        rows = proc_io_diff(self.prev_io, pio["snap"], pio["comms"])
-                        for name, b in rows.items():
-                            self.io_acc[name] = self.io_acc.get(name, 0) + b
-                        self.prev_io = pio["snap"]
-                        now = int(time.time())
-                        top = sorted(rows.items(), key=lambda kv: -kv[1])[:10]
-                        self.io_latest = {"ts": now,
-                                          "rows": [{"comm": k, "mb": round(b / config.MB, 2)} for k, b in top],
-                                          "total_mb": round(sum(b for _, b in rows) / config.MB, 2)}
-                        self.proc_reader_ts = now
-                except Exception as e:  # 单轮失败不影响线程存活；记事件限频可见
-                    if time.time() - (self._proc_last_err or 0) > 60:
-                        self._proc_last_err = time.time()
-                        try:
-                            store.add_event(self.conn, int(time.time()), "sampler",
-                                            f"进程采样异常：{type(e).__name__}")
-                        except Exception:
-                            pass
-                self._proc_wake.wait(interval)
+            except Exception as e:
+                self._proc_note_error("读设置：" + type(e).__name__)
+                self._proc_wake.wait(3)
                 self._proc_wake.clear()
-            except Exception:
-                break
+                continue
+            try:
+                pio = self._snapshot_with_timeout()
+                with self.io_lock:
+                    self.io_readable, self.io_total = pio["readable"], pio["total"]
+                    self.io_capable = procio.capable()
+                    rows = proc_io_diff(self.prev_io, pio["snap"], pio["comms"])
+                    for name, b in rows.items():
+                        self.io_acc[name] = self.io_acc.get(name, 0) + b
+                    self.prev_io = pio["snap"]
+                    now = int(time.time())
+                    top = sorted(rows.items(), key=lambda kv: -kv[1])[:10]
+                    self.io_latest = {"ts": now,
+                                      "rows": [{"comm": k, "mb": round(b / config.MB, 2)} for k, b in top],
+                                      "total_mb": round(sum(b for _, b in rows) / config.MB, 2)}
+                    self.proc_reader_ts = now
+            except Exception as e:  # 单轮失败不影响线程存活；记事件限频可见
+                self._proc_note_error(type(e).__name__)
+            self._proc_wake.wait(interval)
+            self._proc_wake.clear()
+
+    def _proc_note_error(self, what):
+        """采样线程异常限频入事件表（60 秒一条），并保证线程不退出。"""
+        try:
+            if time.time() - (self._proc_last_err or 0) > 60:
+                self._proc_last_err = time.time()
+                store.add_event(self.conn, int(time.time()), "sampler",
+                                f"进程采样异常：{what}")
+        except Exception:
+            pass
 
     def _snapshot_with_timeout(self, timeout=8.0):
         """子进程读 /proc 快照，超时 terminate。

@@ -115,3 +115,33 @@ def test_snapshot_normal_path(tmp_path, monkeypatch):
     pio = s._snapshot_with_timeout(timeout=8.0)
     assert isinstance(pio["snap"], dict)
     assert pio["total"] >= 0
+
+
+def test_proc_loop_survives_settings_errors(tmp_path, monkeypatch):
+    """线程永活纪律：get_settings 撞 DB 锁抛异常绝不能退出 _proc_loop。
+
+    v0.2.5 真机复盘：get_settings 在外层 try 里，落盘写锁引发
+    database-islocked 异常走 break，心跳冻结且事件表无痕——形态与挂死一致。
+    """
+    import threading
+    s = _make_sampler(tmp_path, monkeypatch)
+    orig = s.get_settings
+    calls = {"n": 0}
+
+    def flaky():
+        calls["n"] += 1
+        if calls["n"] <= 3:
+            raise Exception("database is locked")
+        return orig()
+
+    s.get_settings = flaky
+    s.start()
+    try:
+        assert _wait_tick(s, 1, 5.0), "首轮 tick 未完成"
+        deadline = time.time() + 15.0
+        while time.time() < deadline and s.proc_reader_ts is None:
+            time.sleep(0.05)
+        assert s.proc_reader_ts is not None, "设置读取连炸 3 次后线程死亡，未恢复心跳"
+        assert any(t.name == "vigil-procio" for t in threading.enumerate()), "_proc_loop 线程已退出"
+    finally:
+        s.stop()
