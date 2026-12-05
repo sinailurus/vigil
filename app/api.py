@@ -339,6 +339,26 @@ def overview():
     return build_overview()
 
 
+@router.get("/procio")
+def procio():
+    """写入来源：实时排行 + 24 小时聚合。分享模式整页禁用（进程名属隐私面）。"""
+    if config.SHARE_MODE:
+        raise HTTPException(status_code=404, detail="Not Found")
+    snap = ctx["sampler"].snapshot()
+    p = snap.get("procio") or {}
+    now = _now()
+    top = store.proc_top(ctx["conn"], now - 86400, 15)
+    return {
+        "capable": p.get("capable", False),
+        "readable": p.get("readable", 0),
+        "total": p.get("total", 0),
+        "latest": p.get("latest"),
+        "top_24h": [{"comm": r["comm"], "mb": round(r["kb"] * 1024 / config.MB, 2)} for r in top],
+        "total_mb_24h": round(store.proc_window_total_kb(ctx["conn"], now - 86400) * 1024 / config.MB, 2),
+        "now": now,
+    }
+
+
 @router.get("/trends")
 def trends(rng: str = Query("24h", alias="range")):
     if rng not in ("10m", "24h", "30d", "365d"):

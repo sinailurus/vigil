@@ -22,6 +22,9 @@ CREATE TABLE IF NOT EXISTS samples_1d(
 CREATE TABLE IF NOT EXISTS events(
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, kind TEXT, text TEXT, detail TEXT);
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS samples_proc(
+  ts INTEGER, comm TEXT, kb INTEGER);
+CREATE INDEX IF NOT EXISTS idx_proc_ts ON samples_proc(ts);
 """
 
 
@@ -158,6 +161,37 @@ def purge_minutes(conn, keep_days):
         conn.commit()
 
 
+def insert_proc_minute(conn, ts, comm_bytes):
+    """落一轮进程写入聚合（comm_bytes: {进程名: 字节增量}）。空轮插占位行标记轮次。"""
+    rows = [(int(ts), c, int(b // 1024)) for c, b in comm_bytes.items() if b > 0]
+    if not rows:
+        rows = [(int(ts), "", 0)]
+    with _LOCK:
+        conn.executemany("INSERT INTO samples_proc(ts,comm,kb) VALUES(?,?,?)", rows)
+        conn.commit()
+
+
+def proc_top(conn, since_ts, limit=15):
+    """窗口内按进程名聚合的写入排行，降序。"""
+    rows = conn.execute(
+        "SELECT comm, SUM(kb) FROM samples_proc WHERE ts>=? AND comm!='' "
+        "GROUP BY comm ORDER BY 2 DESC LIMIT ?", (int(since_ts), int(limit))).fetchall()
+    return [{"comm": r[0], "kb": int(r[1])} for r in rows]
+
+
+def proc_window_total_kb(conn, since_ts):
+    row = conn.execute("SELECT COALESCE(SUM(kb),0) FROM samples_proc "
+                       "WHERE ts>=? AND comm!=''", (int(since_ts),)).fetchone()
+    return int(row[0])
+
+
+def purge_proc(conn, keep_days=2):
+    cutoff = int((datetime.now() - timedelta(days=keep_days)).timestamp())
+    with _LOCK:
+        conn.execute("DELETE FROM samples_proc WHERE ts<?", (cutoff,))
+        conn.commit()
+
+
 def add_event(conn, ts, kind, text, detail=""):
     with _LOCK:
         conn.execute("INSERT INTO events(ts,kind,text,detail) VALUES(?,?,?,?)",
@@ -174,7 +208,7 @@ def list_events(conn, limit=50):
 def clear_history(conn):
     """清空写入历史与健康事件；boots 保留（累计口径锚点），设置不在这里。"""
     with _LOCK:
-        for t in ("samples_1m", "samples_1d", "events"):
+        for t in ("samples_1m", "samples_1d", "events", "samples_proc"):
             conn.execute("DELETE FROM " + t)
         conn.commit()
 

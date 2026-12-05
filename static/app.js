@@ -13,7 +13,7 @@ const state = {
   tr: { range: "24h", mode: "w", stack: false, data: null },
   set: null, setSaveTimer: null,
 };
-const TITLES = { overview: "总览", trends: "趋势", partitions: "分区", ptguide: "分区说明", settings: "设置" };
+const TITLES = { overview: "总览", trends: "趋势", partitions: "分区", procio: "写入来源", ptguide: "分区说明", settings: "设置" };
 const ROLE_SUBS = { boot: "引导区", swap: "内存换出落点", logs: "系统/应用日志落点",
   system: "系统区 · 配置与容器数据落点", data: "用户数据" };
 const PART_COLORS = ["#8fd3ff", "#cdeaff", "#a3b7cb", "#7f93a8", "#61748a", "#4a5b6e"];
@@ -398,6 +398,11 @@ function scenarioTable(sc) {
 
 function renderOverview(d) {
   state.ov = d;
+  if (d.share_mode && !state.shareCleaned) {
+    // 分享模式：写入来源页是宿主进程情报面，入口直接移除
+    state.shareCleaned = true;
+    $$('.sbtn[data-view="procio"],.tbtn[data-view="procio"]').forEach(b => b.remove());
+  }
   $("#side-ver").textContent = d.version;
   $("#chip-device").textContent = (d.device.model || "未知机型") + " · 开机 " + fmtDur(d.device.uptime_s);
 
@@ -514,6 +519,35 @@ function showScenario() {
     if (w.hidden) { w.innerHTML = html; w.hidden = false; $("#ov-detail-btn").textContent = "收起估算 ‹"; }
     else { w.hidden = true; $("#ov-detail-btn").textContent = "估算详情 ›"; }
   }
+}
+
+/* ---------- 写入来源 ---------- */
+async function loadProcio() {
+  const d = await api("/api/procio");
+  const banner = $("#pi-banner");
+  if (!d.capable) {
+    banner.hidden = false;
+    banner.innerHTML = "进程读取权限不足（读到 " + d.readable + "/" + d.total +
+      "）。compose 的 vigil 服务段加 <b>cap_add: [SYS_PTRACE]</b> 并 docker compose up -d 重启后，排行可用。";
+  } else {
+    banner.hidden = true;
+  }
+  const nowRows = (d.latest && d.latest.rows) || [];
+  $("#pi-now-cap").textContent = d.latest
+    ? "最新采样窗 · " + Math.max(0, d.now - d.latest.ts) + " 秒前 · 合计 " + (d.latest.total_mb || 0) + " MB"
+    : "等待首轮采样";
+  renderProcioRows($("#pi-now"), nowRows);
+  $("#pi-now-empty").hidden = !!d.latest && nowRows.length > 0;
+  renderProcioRows($("#pi-24h"), d.top_24h || []);
+  $("#pi-24h-cap").textContent = "合计 " + (d.total_mb_24h || 0) + " MB · 明细保留 2 天";
+  $("#pi-24h-empty").hidden = (d.top_24h || []).length > 0;
+}
+
+function renderProcioRows(el, rows) {
+  const max = Math.max.apply(null, rows.map(r => r.mb)) || 1e-9;
+  el.innerHTML = rows.map(r =>
+    '<div class="r"><span class="t">' + esc(r.comm) + '</span><span class="bar"><i style="width:' +
+    Math.max(3, r.mb / max * 100).toFixed(1) + '%"></i></span><span class="v num">' + r.mb + " MB</span></div>").join("");
 }
 
 /* ---------- 趋势 ---------- */
@@ -830,12 +864,13 @@ function applyWallpaper() {
 
 /* ---------- 路由与轮询 ---------- */
 function setView(v) {
+  if (v === "procio" && state.ov && state.ov.share_mode) v = "overview";  // 分享模式无此页
   state.view = v;
   $$(".view").forEach(el => { el.hidden = el.id !== "view-" + v; });
   $$("[data-view]").forEach(b => b.classList.toggle("on", b.dataset.view === v));
   $("#page-title").textContent = TITLES[v] || v;
   clearTimeout(state.viewTimer);
-  const load = { overview: null, trends: loadTrends, partitions: loadPartitions, ptguide: renderPtGuide, settings: loadSettingsView }[v];
+  const load = { overview: null, trends: loadTrends, partitions: loadPartitions, procio: loadProcio, ptguide: renderPtGuide, settings: loadSettingsView }[v];
   if (load) load().catch(e => toast(e.message));
   if (v !== "overview") state.viewTimer = setTimeout(() => { if (state.view === v && load) load().catch(() => {}); }, 60000);
 }

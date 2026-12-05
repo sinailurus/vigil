@@ -3,6 +3,8 @@ services:
     image: sinailurus/vigil:latest
     container_name: vigil
     pid: host          # 读宿主机挂载表与系统版本；不想要可删，功能自动降级
+    cap_add:
+      - SYS_PTRACE     # 读宿主进程 /proc/*/io（写入来源页）；不想要可删，页面给引导提示
     ports:
       - "8686:8686"    # 改端口只动左边
     volumes:

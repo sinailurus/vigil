@@ -124,6 +124,20 @@ def main():
             page.wait_for_timeout(300)
             page.screenshot(path=os.path.join(SHOTS, "desktop-partitions.png"), full_page=True)
 
+            # 写入来源页：可达、横条类桌面端可见（.hbars 基础态 display:none 的教训回归）、夹具下显示权限引导
+            page.click('.sbtn[data-view="procio"]')
+            page.wait_for_selector("#view-procio:not([hidden])", timeout=8000)
+            page.wait_for_timeout(300)
+            pi = page.evaluate("""(() => {
+              const bar = document.querySelector('#pi-now .bar');
+              return {
+                bannerShown: !document.querySelector('#pi-banner').hidden,
+                barVisible: bar ? getComputedStyle(bar).display !== 'none' : true,
+                capText: document.querySelector('#pi-now-cap').textContent,
+              };
+            })()""")
+            check("桌面 写入来源页可达", pi["capText"] != "" and pi["barVisible"])
+
             page.click('[data-view="settings"]')
             page.wait_for_selector(".sel-btn", timeout=8000)
             page.wait_for_timeout(300)
@@ -179,6 +193,13 @@ def main():
             check("手机 分区说明二级页", fit_pg["secs"] >= 4 and "p5" in fit_pg["dev"] and fit_pg["sub"])
             mp.click("#ptg-back")
             mp.wait_for_selector("#view-partitions:not([hidden])", timeout=8000)
+            # 手机写入来源：tabbar 第五键可达，空态或排行二选一可见
+            mp.click('.tbtn[data-view="procio"]')
+            mp.wait_for_selector("#view-procio:not([hidden])", timeout=8000)
+            mp.wait_for_timeout(300)
+            mpi = mp.evaluate("(() => ({ empty: !document.querySelector('#pi-24h-empty').hidden, rows: document.querySelectorAll('#pi-24h .r').length }))()")
+            check("手机 写入来源页", mpi["empty"] or mpi["rows"] > 0)
+            mp.screenshot(path=os.path.join(SHOTS, "mobile-procio.png"), full_page=True)
             mp.screenshot(path=os.path.join(SHOTS, "mobile-partitions.png"), full_page=True)
             mp.close()
             browser.close()

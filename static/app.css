@@ -173,6 +173,14 @@ svg.chart{width:100%;display:block;overflow:visible}
 #c-bars .cbhit{cursor:pointer}
 #c-bars .cb.sel{fill:#fff}
 .cal-xl{align-items:center}
+
+/* ---------- 写入来源页（独立横条类，不复用 .hbars——那是总览手机端专属，基础态 display:none） ---------- */
+.pirows{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+.pirows .r{display:grid;grid-template-columns:110px 1fr auto;gap:10px;align-items:center;font-size:12px}
+.pirows .t{color:var(--label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pirows .bar{height:8px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden}
+.pirows .bar i{display:block;height:100%;border-radius:99px;background:var(--ice)}
+.pirows .v{color:var(--cap);white-space:nowrap}
 .ev-list{list-style:none;margin:8px 0 0;padding:0}
 .ev-list li{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:baseline;
   padding:9px 0;border-bottom:1px solid var(--line-soft)}

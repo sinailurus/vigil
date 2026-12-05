@@ -14,7 +14,7 @@ import time
 from datetime import datetime, timedelta
 
 from . import config, store
-from .readers import blockio, emmc, host
+from .readers import blockio, emmc, host, procio
 
 DEV = "mmcblk0"
 
@@ -23,6 +23,25 @@ def _fmt_gb_text(gb):
     if gb >= 1000:
         return f"{gb / 1000:.2f} TB"
     return f"{gb:.2f} GB"
+
+
+def proc_io_diff(prev, cur, comms):
+    """两轮 /proc/*/io 快照做差，按进程名聚合（仅 >0）。
+
+    上轮不存在的 pid（新进程/短命进程）跳过：起始值未知，计入会虚报。
+    """
+    out = {}
+    if not prev:
+        return out
+    for pid, w in cur.items():
+        old = prev.get(pid)
+        if old is None:
+            continue
+        d = w - old
+        if d > 0:
+            name = comms.get(pid) or f"pid{pid}"
+            out[name] = out.get(name, 0) + d
+    return out
 
 
 class Sampler:
@@ -50,6 +69,13 @@ class Sampler:
         self.parts = []
         self.mounts = []
         self.mounts_readable = False
+        # 写入来源（/proc/*/io 差分）
+        self.prev_io = None
+        self.io_acc = {}          # 落盘窗口内 {comm: bytes} 累计
+        self.io_latest = None     # 最新一轮 diff（给 API 实时显示）
+        self.io_capable = False
+        self.io_readable = 0
+        self.io_total = 0
 
     # ---------- 生命周期 ----------
     def start(self):
@@ -138,13 +164,30 @@ class Sampler:
                 self.acc["parts"].setdefault(name, 0)
                 self.acc["parts"][name] += pw
 
+        # ---- 进程写入来源：每 tick 差分，随落盘节拍聚合入库 ----
+        try:
+            pio = procio.read_proc_io()
+            self.io_readable, self.io_total = pio["readable"], pio["total"]
+            self.io_capable = procio.capable()
+            rows = proc_io_diff(self.prev_io, pio["snap"], pio["comms"])
+            for name, b in rows.items():
+                self.io_acc[name] = self.io_acc.get(name, 0) + b
+            top = sorted(rows.items(), key=lambda kv: -kv[1])[:10]
+            self.io_latest = {"ts": now,
+                              "rows": [{"comm": k, "mb": round(b / config.MB, 2)} for k, b in top],
+                              "total_mb": round(sum(b for _, b in rows) / config.MB, 2)}
+            self.prev_io = pio["snap"]
+        except Exception:
+            pass  # 进程级是增强功能，读不到不影响主监控
+
         # ---- 1 分钟落盘 ----
         if self.last_persist_ts is None:
             self.last_persist_ts = now
         elif now - self.last_persist_ts >= s["persist_interval_s"]:
             store.insert_minute(self.conn, now, bid, self.acc["w"], self.acc["r"],
                                 {k: {"w": v, "r": 0} for k, v in self.acc["parts"].items()})
-            self.acc = {"w": 0, "r": 0, "parts": {}}
+            store.insert_proc_minute(self.conn, now, self.io_acc)
+            self.io_acc = {}
             self.last_persist_ts = now
 
         # ---- 日切：收昨日、清过期、重置阈值标记 ----
@@ -152,6 +195,7 @@ class Sampler:
         if self.last_date and today != self.last_date:
             store.finish_day(self.conn, self.last_date)
             store.purge_minutes(self.conn, s["retention_1m_days"])
+            store.purge_proc(self.conn, 2)
             store.meta_set(self.conn, "warn_date", "")
         self.last_date = today
 
@@ -242,6 +286,8 @@ class Sampler:
             "boot_id": self.boot_id,
             "last_sample_ts": self.last_sample_ts,
             "interval": self.interval,
+            "procio": {"capable": self.io_capable, "readable": self.io_readable,
+                       "total": self.io_total, "latest": self.io_latest},
         }
 
     def apply_settings(self):
