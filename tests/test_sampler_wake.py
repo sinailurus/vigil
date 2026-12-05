@@ -105,6 +105,33 @@ def test_snapshot_timeout_kills_child(tmp_path, monkeypatch):
     assert "snap" in pio
 
 
+def test_proc_loop_handles_nonempty_diff(tmp_path, monkeypatch):
+    """回归：真实差分（rows 非空）时轮次必须成功出数。
+
+    v0.2.0~0.2.9 全系真机「首轮成功、次轮起必炸」的根因：
+    sum(b for _, b in rows) 迭代 dict 得到键（进程名字符串）去解包——
+    fixtures 里快照恒同值、差分恒空，炸点从未被沙箱覆盖（Mock 太规整
+    测不出真机问题，AGENTS 教训 0 再证）。
+    """
+    s = _make_sampler(tmp_path, monkeypatch)
+    s._snapshot_with_timeout = lambda timeout=8.0, script=None: {
+        "snap": {123: 2_500_000_000, 999: 0},
+        "comms": {123: "writer", 999: "idle"},
+        "readable": 2, "total": 2}
+    s.prev_io = {123: 1_000_000_000}  # 上一轮已写 1GB → 本轮差分约 1.4GB
+    s.start()
+    try:
+        deadline = time.time() + 5.0
+        while time.time() < deadline and s.io_latest is None:
+            time.sleep(0.05)
+        assert s.io_latest is not None, "差分非空轮次失败，未出窗"
+        assert s.io_latest["total_mb"] > 0, "差分非空但合计为 0"
+        assert any(r["comm"] == "writer" for r in s.io_latest["rows"]), "榜首缺写入进程"
+        assert s.proc_reader_ts is not None, "差分非空轮次未更新心跳"
+    finally:
+        s.stop()
+
+
 def test_snapshot_json_keys_are_int(tmp_path, monkeypatch):
     """JSON 回传键转 int 回归：不转则 proc_io_diff 永远差不出数据（隐藏 bug）。
 

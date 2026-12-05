@@ -33,7 +33,7 @@ app.include_router(api.router)
 async def _touch_and_no_store(request: Request, call_next):
     path = request.url.path
     if path.startswith("/api"):
-        _sampler.last_request_ts = time.time()
+        _sampler.touch()
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
         return response

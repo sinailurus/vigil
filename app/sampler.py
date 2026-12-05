@@ -157,7 +157,7 @@ class Sampler:
                     top = sorted(rows.items(), key=lambda kv: -kv[1])[:10]
                     self.io_latest = {"ts": now,
                                       "rows": [{"comm": k, "mb": round(b / config.MB, 2)} for k, b in top],
-                                      "total_mb": round(sum(b for _, b in rows) / config.MB, 2)}
+                                      "total_mb": round(sum(rows.values()) / config.MB, 2)}
                     self.proc_reader_ts = now
             except Exception as e:  # 单轮失败不影响线程存活；记事件限频可见
                 self._proc_note_error(f"{type(e).__name__}: {str(e)[:120]}\n{traceback.format_exc()[-600:]}")
