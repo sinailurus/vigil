@@ -76,23 +76,82 @@ class Sampler:
         self.io_capable = False
         self.io_readable = 0
         self.io_total = 0
+        self.io_lock = threading.Lock()
+        self._proc_wake = threading.Event()
+        self._proc_stop = threading.Event()
+        self.proc_reader_ts = None   # 进程采样线程最近完成时刻（健康心跳）
+        self._proc_last_err = 0.0
+        self.tick_count = 0
+        self._wake = threading.Event()  # API 请求即唤醒：页面打开立即回快档，不等闲置长等待到期
+
+    def touch(self):
+        """API 请求时调用：刷新活跃时间戳并打断当前等待，下一 tick 立刻执行。"""
+        self.last_request_ts = time.time()
+        self._wake.set()
+        self._proc_wake.set()
 
     # ---------- 生命周期 ----------
     def start(self):
         self.tick()
         t = threading.Thread(target=self._loop, daemon=True, name="vigil-sampler")
         t.start()
+        pt = threading.Thread(target=self._proc_loop, daemon=True, name="vigil-procio")
+        pt.start()
 
     def stop(self):
         self._stop.set()
+        self._proc_stop.set()
 
     def _loop(self):
         while not self._stop.is_set():
             self.tick()
-            self._stop.wait(self.interval or 10)
+            self._wake.wait(self.interval or 10)
+            self._wake.clear()
+
+    def _proc_loop(self):
+        """进程写入来源独立线程：与主采样解耦。
+
+        读 /proc/<pid>/io 可能因目标进程卡在 D 状态（不可中断 I/O，eMMC 高
+        负载机器常见）而永久阻塞——放主循环会拖死全部页面（2026-12-05 真机
+        500 秒旧窗），解耦后最坏只冻结写入来源页，其余功能照常。
+        """
+        while not self._proc_stop.is_set():
+            try:
+                s = self.get_settings()
+                interval = (s["idle_interval_s"]
+                            if time.time() - self.last_request_ts > s["idle_after_s"]
+                            else s["live_interval_s"])
+                try:
+                    pio = procio.read_proc_io()
+                    with self.io_lock:
+                        self.io_readable, self.io_total = pio["readable"], pio["total"]
+                        self.io_capable = procio.capable()
+                        rows = proc_io_diff(self.prev_io, pio["snap"], pio["comms"])
+                        for name, b in rows.items():
+                            self.io_acc[name] = self.io_acc.get(name, 0) + b
+                        self.prev_io = pio["snap"]
+                        now = int(time.time())
+                        top = sorted(rows.items(), key=lambda kv: -kv[1])[:10]
+                        self.io_latest = {"ts": now,
+                                          "rows": [{"comm": k, "mb": round(b / config.MB, 2)} for k, b in top],
+                                          "total_mb": round(sum(b for _, b in rows) / config.MB, 2)}
+                        self.proc_reader_ts = now
+                except Exception as e:  # 单轮失败不影响线程存活；记事件限频可见
+                    if time.time() - (self._proc_last_err or 0) > 60:
+                        self._proc_last_err = time.time()
+                        try:
+                            store.add_event(self.conn, int(time.time()), "sampler",
+                                            f"进程采样异常：{type(e).__name__}")
+                        except Exception:
+                            pass
+                self._proc_wake.wait(interval)
+                self._proc_wake.clear()
+            except Exception:
+                break
 
     # ---------- 主逻辑 ----------
     def tick(self):
+        self.tick_count += 1
         try:
             return self._tick_inner()
         except Exception as e:  # 线程绝不退出，异常进事件表
@@ -164,30 +223,18 @@ class Sampler:
                 self.acc["parts"].setdefault(name, 0)
                 self.acc["parts"][name] += pw
 
-        # ---- 进程写入来源：每 tick 差分，随落盘节拍聚合入库 ----
-        try:
-            pio = procio.read_proc_io()
-            self.io_readable, self.io_total = pio["readable"], pio["total"]
-            self.io_capable = procio.capable()
-            rows = proc_io_diff(self.prev_io, pio["snap"], pio["comms"])
-            for name, b in rows.items():
-                self.io_acc[name] = self.io_acc.get(name, 0) + b
-            top = sorted(rows.items(), key=lambda kv: -kv[1])[:10]
-            self.io_latest = {"ts": now,
-                              "rows": [{"comm": k, "mb": round(b / config.MB, 2)} for k, b in top],
-                              "total_mb": round(sum(b for _, b in rows) / config.MB, 2)}
-            self.prev_io = pio["snap"]
-        except Exception:
-            pass  # 进程级是增强功能，读不到不影响主监控
+        # ---- 进程写入来源：由 _proc_loop 独立线程采样（见其 docstring），主循环只消费 ----
 
         # ---- 1 分钟落盘 ----
         if self.last_persist_ts is None:
             self.last_persist_ts = now
         elif now - self.last_persist_ts >= s["persist_interval_s"]:
+            with self.io_lock:
+                io_acc_copy = self.io_acc
+                self.io_acc = {}
             store.insert_minute(self.conn, now, bid, self.acc["w"], self.acc["r"],
                                 {k: {"w": v, "r": 0} for k, v in self.acc["parts"].items()})
-            store.insert_proc_minute(self.conn, now, self.io_acc)
-            self.io_acc = {}
+            store.insert_proc_minute(self.conn, now, io_acc_copy)
             self.last_persist_ts = now
 
         # ---- 日切：收昨日、清过期、重置阈值标记 ----

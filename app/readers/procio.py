@@ -13,8 +13,26 @@ import os
 from .. import config
 
 
+def _is_kernel_thread(pid_path):
+    """/proc/<pid>/stat 从右数第 2 字段为 ppid，ppid==2（kthreadd）= 内核线程。
+
+    内核线程 write_bytes 恒 0 无统计价值，却是最容易卡在 D 状态（不可中断
+    I/O）的群体——读它们的 io 可能永久挂起采样线程，一律跳过。
+    """
+    try:
+        with open(os.path.join(pid_path, "stat"), "rb") as f:
+            tail = f.read().rsplit(b")", 1)[-1].split()
+            return len(tail) >= 2 and tail[1] == b"2"
+    except (OSError, ValueError, IndexError):
+        return False
+
+
 def read_proc_io():
-    """扫全部进程，返回 {"snap": {pid: bytes}, "comms": {pid: comm}, "readable": n, "total": n}。"""
+    """扫全部进程，返回 {"snap": {pid: bytes}, "comms": {pid: comm}, "readable": n, "total": n}。
+
+    用户态进程同样可能 D 状态挂起读取（2026-12-05 真机 500 秒旧窗假说），
+    采样线程侧由 sampler._proc_loop 解耦兜底；这里能做的防御是跳过内核线程。
+    """
     snap, comms = {}, {}
     total = readable = 0
     try:
@@ -24,7 +42,10 @@ def read_proc_io():
     total = len(pids)
     for p in pids:
         try:
-            with open(os.path.join(config.PROC_ROOT, p, "io"), "rb") as f:
+            pid_path = os.path.join(config.PROC_ROOT, p)
+            if _is_kernel_thread(pid_path):
+                continue
+            with open(os.path.join(pid_path, "io"), "rb") as f:
                 w = None
                 for line in f:
                     if line.startswith(b"write_bytes:"):
@@ -35,7 +56,7 @@ def read_proc_io():
             snap[int(p)] = w
             readable += 1
             try:
-                with open(os.path.join(config.PROC_ROOT, p, "comm"), "rb") as f:
+                with open(os.path.join(pid_path, "comm"), "rb") as f:
                     comms[int(p)] = f.read().decode(errors="replace").strip() or f"pid{p}"
             except OSError:
                 comms[int(p)] = f"pid{p}"
