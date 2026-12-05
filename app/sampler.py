@@ -9,8 +9,9 @@
 """
 import collections
 import json
-import multiprocessing as mp
 import os
+import subprocess
+import sys
 import threading
 import time
 from datetime import datetime, timedelta
@@ -47,8 +48,7 @@ def proc_io_diff(prev, cur, comms):
 
 
 def _proc_snapshot_child(child_conn):
-    """子进程入口：读快照、发管道、退出。挂在 D 进程上也不影响父进程。"""
-    import sys
+    """子进程入口（mp 引擎，已弃用，保留供回退参考）。"""
     try:
         snap = procio.read_proc_io()
         child_conn.send(snap)
@@ -60,6 +60,18 @@ def _proc_snapshot_child(child_conn):
         except Exception:
             pass
         os._exit(0)  # 硬退出，避免 fork 复制的线程状态干扰回收
+
+
+# subprocess 引擎的子进程代码：独立解释器执行，import 同一份实现（零分叉）。
+# 不依赖 multiprocessing 的任何机制（信号量/管道对/fork 协议）——execve 是
+# 容器环境必须放行的系统调用，无黑盒（2026-12-05 真机：mp 引擎每轮立即
+# 抛 ValueError，环境差异不明，整类消除）。
+_SNAP_CHILD_CODE = (
+    "import sys, json\n"
+    "sys.path.insert(0, '.')\n"
+    "from app.readers import procio\n"
+    "print(json.dumps(procio.read_proc_io()))\n"
+)
 
 
 class Sampler:
@@ -174,7 +186,7 @@ class Sampler:
                                       "total_mb": round(sum(b for _, b in rows) / config.MB, 2)}
                     self.proc_reader_ts = now
             except Exception as e:  # 单轮失败不影响线程存活；记事件限频可见
-                self._proc_note_error(type(e).__name__)
+                self._proc_note_error(f"{type(e).__name__}: {str(e)[:120]}")
             self._proc_rounds += 1
             self._proc_wake.wait(interval)
             self._proc_wake.clear()
@@ -189,53 +201,35 @@ class Sampler:
         except Exception:
             pass
 
-    def _snapshot_with_timeout(self, timeout=8.0):
-        """子进程读 /proc 快照，超时杀掉换新。
+    def _snapshot_with_timeout(self, timeout=8.0, child_code=_SNAP_CHILD_CODE):
+        """独立解释器子进程读 /proc 快照（subprocess 引擎），超时杀掉换新。
 
         三条纪律（2026-12-05 全局 review 沉淀）：
-        - fd 纪律：parent_conn 必须 finally 关闭——每轮一条 fd，不关一天
-          泄漏上千条，默认上限 1024，长期跑必耗尽导致 fork 全挂
-        - recv 轮询：管道缓冲有限（Linux 64KB），进程数多时快照可能超缓冲，
-          子进程 send 阻塞、父进程 join 不收数据=假超时——父端必须边等边收
-        - D 状态收尾：SIGTERM/SIGKILL 都杀不掉内核态挂起的进程（要等它出 D
-          才死），挂死子进程先 terminate 再 kill 分级处理，残尸交给内核
+        - 资源纪律：Popen 管道由 communicate 收尾，超时路径 kill+兜底回收
+        - 真超时：D 状态进程让内核态 read 永久挂起（信号也无效），杀掉换新
+        - 复用实现：子进程 import 同一份 procio，代码零分叉
         """
-        ctx = mp.get_context("fork")
-        parent_conn, child_conn = ctx.Pipe(duplex=False)
-        p = ctx.Process(target=_proc_snapshot_child, args=(child_conn,), daemon=True)
-        p.start()
-        child_conn.close()
-        pio = None
+        import subprocess
+        proc = subprocess.Popen(
+            [sys.executable, "-c", child_code],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
-            deadline = time.time() + timeout
-            while time.time() < deadline:
-                remaining = deadline - time.time()
-                if parent_conn.poll(min(0.5, max(remaining, 0.01))):
-                    try:
-                        pio = parent_conn.recv()
-                    except (EOFError, OSError):
-                        pio = None
-                    break
-                if not p.is_alive() and not parent_conn.poll(0.2):
-                    break  # 子进程已退出且无数据：读快照失败
-            if pio is None:
-                raise TimeoutError(
-                    "proc snapshot not returned in %.0fs (slow/d-state process or child died)" % timeout)
-            return pio
-        finally:
+            out, err = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            proc.kill()
             try:
-                if p.is_alive():
-                    p.terminate()
-                    p.join(timeout=1)
-                    if p.is_alive():
-                        p.kill()
-                        p.join(timeout=1)
+                proc.communicate(timeout=2)
             except Exception:
                 pass
-            try:
-                parent_conn.close()
-            except Exception:
-                pass
+            raise TimeoutError(
+                "proc snapshot exceeded %.0fs (likely D-state process)" % timeout)
+        if proc.returncode != 0 or not out:
+            tail = (err or b"")[-200:].decode(errors="replace").strip()
+            raise RuntimeError(f"snapshot child rc={proc.returncode} {tail}")
+        pio = json.loads(out)
+        if not isinstance(pio, dict) or "snap" not in pio:
+            raise ValueError("snapshot payload malformed")
+        return pio
 
     # ---------- 主逻辑 ----------
     def tick(self):
