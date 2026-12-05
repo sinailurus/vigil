@@ -9,6 +9,8 @@
 """
 import collections
 import json
+import multiprocessing as mp
+import os
 import threading
 import time
 from datetime import datetime, timedelta
@@ -42,6 +44,22 @@ def proc_io_diff(prev, cur, comms):
             name = comms.get(pid) or f"pid{pid}"
             out[name] = out.get(name, 0) + d
     return out
+
+
+def _proc_snapshot_child(child_conn):
+    """子进程入口：读快照、发管道、退出。挂在 D 进程上也不影响父进程。"""
+    import sys
+    try:
+        snap = procio.read_proc_io()
+        child_conn.send(snap)
+    except Exception:
+        pass
+    finally:
+        try:
+            child_conn.close()
+        except Exception:
+            pass
+        os._exit(0)  # 硬退出，避免 fork 复制的线程状态干扰回收
 
 
 class Sampler:
@@ -114,6 +132,11 @@ class Sampler:
         读 /proc/<pid>/io 可能因目标进程卡在 D 状态（不可中断 I/O，eMMC 高
         负载机器常见）而永久阻塞——放主循环会拖死全部页面（2026-12-05 真机
         500 秒旧窗），解耦后最坏只冻结写入来源页，其余功能照常。
+
+        且挂死会发生在内核态 read 上：线程超时、信号中断全部无效
+        （TASK_UNINTERRUPTIBLE 不响应 EINTR，v0.2.4 真机心跳停滞 354 秒实锤
+        首轮可过、次轮挂死）。因此快照读取放进子进程，超时即杀、下轮换新——
+        主进程永不阻塞。仅 Linux（容器环境）。
         """
         while not self._proc_stop.is_set():
             try:
@@ -122,7 +145,7 @@ class Sampler:
                             if time.time() - self.last_request_ts > s["idle_after_s"]
                             else s["live_interval_s"])
                 try:
-                    pio = procio.read_proc_io()
+                    pio = self._snapshot_with_timeout()
                     with self.io_lock:
                         self.io_readable, self.io_total = pio["readable"], pio["total"]
                         self.io_capable = procio.capable()
@@ -148,6 +171,29 @@ class Sampler:
                 self._proc_wake.clear()
             except Exception:
                 break
+
+    def _snapshot_with_timeout(self, timeout=8.0):
+        """子进程读 /proc 快照，超时 terminate。
+
+        D 状态进程会让内核态 read 永久挂起（kill -9 也要等它出 D），所以子
+        进程可能变僵尸——父进程继续运行，下一轮 fork 新子进程即可。
+        """
+        ctx = mp.get_context("fork")
+        parent_conn, child_conn = ctx.Pipe(duplex=False)
+        p = ctx.Process(target=_proc_snapshot_child, args=(child_conn,), daemon=True)
+        p.start()
+        child_conn.close()
+        p.join(timeout=timeout)
+        if p.is_alive():
+            p.terminate()
+            p.join(timeout=3)
+            raise TimeoutError("proc snapshot exceeded %.0fs (likely D-state process)" % timeout)
+        try:
+            if parent_conn.poll(0):
+                return parent_conn.recv()
+        except (EOFError, OSError):
+            pass
+        raise RuntimeError("proc snapshot child died without data")
 
     # ---------- 主逻辑 ----------
     def tick(self):

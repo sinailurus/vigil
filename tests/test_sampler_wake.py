@@ -15,7 +15,7 @@ import os
 import time
 
 from app import config, store
-from app.readers import blockio
+from app.readers import blockio, procio
 from app.sampler import DEV, Sampler
 
 
@@ -80,3 +80,38 @@ def test_proc_loop_updates_reader_ts(tmp_path, monkeypatch):
         assert s.io_latest is not None
     finally:
         s.stop()
+
+
+def test_snapshot_timeout_kills_child(tmp_path, monkeypatch):
+    """D 状态挂死防线：子进程快照超时被杀，父进程拿到 TimeoutError 且继续可用。
+
+    真机背景（2026-12-05）：读 D 状态进程的 io 会永久挂起，v0.2.4 心跳停滞
+    354 秒——procfs 内核态 read 无法用线程超时/信号打断，只能子进程隔离。
+    """
+    s = _make_sampler(tmp_path, monkeypatch)
+    real = procio.read_proc_io
+
+    def slow_read():
+        time.sleep(30)  # 远超 0.5s 超时；子进程会被 terminate，不会真等 30s
+        return real()
+
+    monkeypatch.setattr(procio, "read_proc_io", slow_read)
+    t0 = time.time()
+    try:
+        s._snapshot_with_timeout(timeout=0.5)
+        raised = False
+    except TimeoutError:
+        raised = True
+    assert raised, "慢快照未触发超时"
+    assert time.time() - t0 < 6, "超时路径耗时异常（terminate 未生效）"
+    # 快照函数仍可用于下一轮（父进程未被拖死）
+    monkeypatch.setattr(procio, "read_proc_io", real)
+    pio = s._snapshot_with_timeout(timeout=8.0)
+    assert "snap" in pio
+
+
+def test_snapshot_normal_path(tmp_path, monkeypatch):
+    s = _make_sampler(tmp_path, monkeypatch)
+    pio = s._snapshot_with_timeout(timeout=8.0)
+    assert isinstance(pio["snap"], dict)
+    assert pio["total"] >= 0
