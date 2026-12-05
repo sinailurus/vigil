@@ -46,17 +46,28 @@ def test_overview_fields():
 
 
 def test_overview_fields_missing_device():
-    """没有 eMMC 的机器：overview 仍 200，present=false。"""
+    """没有 eMMC 的机器：overview 仍 200，present=false。
+
+    用冻结的 stub sampler：真 sampler 的后台线程会随 tick 覆盖 identity，
+    与断言竞态（2026-12-05 曾因解耦线程改变时序而间歇失败）。
+    """
+    from types import SimpleNamespace
     from app.api import ctx
-    sampler = ctx["sampler"]
-    old = sampler.identity
-    sampler.identity = {"present": False}
+    real = ctx["sampler"]
+    stub = SimpleNamespace(snapshot=lambda: {
+        "identity": {"present": False}, "life": {}, "host": {},
+        "boot_id": None, "swaps": [], "zram": [], "parts": [], "mounts": [],
+        "mounts_readable": False, "ring": [], "acc": {"w": 0, "r": 0},
+        "dirty": {}, "vmstat": {}, "interval": 10, "last_sample_ts": None,
+    }, io_capable=False, io_readable=0, io_total=0, io_latest=None,
+        proc_reader_ts=None, tick_count=0, last_sample_ts=None)
+    ctx["sampler"] = stub
     try:
         r = client.get("/api/overview")
         assert r.status_code == 200
         assert r.json()["emmc"]["present"] is False
     finally:
-        sampler.identity = old
+        ctx["sampler"] = real
 
 
 def test_status_rule():
