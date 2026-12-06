@@ -83,7 +83,9 @@ h1{margin:0;font-size:30px;font-weight:500;letter-spacing:-.01em;text-shadow:0 1
 .pill i{width:6px;height:6px;border-radius:50%;background:var(--ice);flex:none}
 .pill.warn{background:var(--warn-bg);border-color:var(--warn-line);color:#ffd9b3}
 .pill.warn i{background:var(--warn)}
-svg.chart{width:100%;display:block;overflow:visible}
+svg.chart{width:100%;display:block;overflow:hidden}
+/* 裁剪纪律：图表内容越界（数据异常/WebKit 对 none+visible 的布局怪癖）
+   一律裁在 svg 自身矩形内——svg rect 恒在卡内，溢出即不可能穿卡。 */
 .empty{padding:18px 4px;color:var(--cap);font-size:13px}
 
 /* KPI 2x2 无内框 */

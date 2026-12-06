@@ -204,6 +204,24 @@ def main():
             check("手机 写入来源页", mpi["empty"] or mpi["rows"] > 0)
             mp.screenshot(path=os.path.join(SHOTS, "mobile-procio.png"), full_page=True)
             mp.screenshot(path=os.path.join(SHOTS, "mobile-partitions.png"), full_page=True)
+            # 趋势页：图表裁剪纪律（2026-12-06 真机 iOS WebKit 折线穿卡）
+            mp.click('.tbtn[data-view="trends"]')
+            mp.wait_for_selector("#tr-chart rect, #tr-chart path", timeout=8000)
+            mp.wait_for_timeout(300)
+            fit_cum = mp.evaluate("""(() => {
+              const svg = document.querySelector('#tr-cum');
+              if (!svg) return {ok: false, why: 'no svg'};
+              const ov = getComputedStyle(svg).overflow;
+              const card = svg.closest('.card').getBoundingClientRect();
+              let inner = true;
+              svg.querySelectorAll('path,circle').forEach(p => {
+                const r = p.getBoundingClientRect();
+                if (r.bottom > card.bottom + 2 || r.top < card.top - 2) inner = false;
+              });
+              return {ok: ov === 'hidden' && inner, ov, inner};
+            })()""")
+            check("手机 累计写入折线不出卡", fit_cum["ok"], str(fit_cum))
+            mp.screenshot(path=os.path.join(SHOTS, "mobile-trends.png"), full_page=True)
             mp.close()
             browser.close()
     finally:

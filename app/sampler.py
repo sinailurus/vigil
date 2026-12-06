@@ -86,6 +86,7 @@ class Sampler:
         self.proc_reader_ts = None   # 进程采样线程最近完成时刻（健康心跳）
         self._proc_last_err = 0.0
         self._proc_rounds = 0        # 进程采样轮次计数：区分线程死/轮次卡/每轮失败
+        self._proc_fail_streak = 0   # 连续失败轮数：≥3 才记事件（偶发 D 超时降噪）
         self.tick_count = 0
         self._wake = threading.Event()  # API 请求即唤醒：页面打开立即回快档，不等闲置长等待到期
 
@@ -159,8 +160,14 @@ class Sampler:
                                       "rows": [{"comm": k, "mb": round(b / config.MB, 2)} for k, b in top],
                                       "total_mb": round(sum(rows.values()) / config.MB, 2)}
                     self.proc_reader_ts = now
-            except Exception as e:  # 单轮失败不影响线程存活；记事件限频可见
-                self._proc_note_error(f"{type(e).__name__}: {str(e)[:120]}\n{traceback.format_exc()[-600:]}")
+            except Exception as e:  # 单轮失败不影响线程存活；连续失败才记事件（降噪）
+                self._proc_fail_streak += 1
+                if self._proc_fail_streak >= 3 and time.time() - (self._proc_last_err or 0) > 120:
+                    self._proc_note_error(
+                        f"连续 {self._proc_fail_streak} 轮失败，"
+                        f"{type(e).__name__}: {str(e)[:100]}\n{traceback.format_exc()[-500:]}")
+            else:
+                self._proc_fail_streak = 0
             self._proc_rounds += 1
             self._proc_wake.wait(interval)
             self._proc_wake.clear()
@@ -175,7 +182,7 @@ class Sampler:
         except Exception:
             pass
 
-    def _snapshot_with_timeout(self, timeout=8.0, script=None):
+    def _snapshot_with_timeout(self, timeout=12.0, script=None):
         """独立解释器子进程读 /proc 快照，超时杀掉换新（subprocess 引擎）。
 
         调用形态（2026-12-05 真机迭代定稿）：绝对路径脚本 + 显式 PYTHONPATH，
