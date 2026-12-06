@@ -223,10 +223,14 @@ class Sampler:
         self.tick_count += 1
         try:
             return self._tick_inner()
-        except Exception as e:  # 线程绝不退出，异常进事件表
+        except Exception as e:  # 线程绝不退出，异常进事件表（限频+堆栈尾部，同进程采样）
             try:
-                store.add_event(self.conn, int(time.time()), "sampler",
-                                f"采样异常：{type(e).__name__}")
+                now = int(time.time())
+                if now - getattr(self, "_last_tick_err", 0) > 60:
+                    self._last_tick_err = now
+                    store.add_event(self.conn, now, "sampler",
+                                    f"采样异常：{type(e).__name__}: {str(e)[:100]}\n"
+                                    f"{traceback.format_exc()[-500:]}")
             except Exception:
                 pass
             return self.interval or 10
