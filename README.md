@@ -2,6 +2,7 @@
 
 # Vigil · eMMC 监控看板
 
+Track eMMC write volume and health over time, and locate abnormal storage usage.
 只读的 NAS 系统盘监控看板：把 eMMC 的寿命读数、写入量、分区占比长期记录下来，一屏看懂，手机上也清爽。为绿联 UGOS Pro 这类「系统装在 eMMC 上」的机型设计。
 
 ## 功能
