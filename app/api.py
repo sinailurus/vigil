@@ -424,7 +424,7 @@ class SettingsIn(BaseModel):
     idle_after_s: int = Field(ge=30, le=3600)
     daily_gb_warn: float = Field(ge=0.5, le=200)
     hour_gb_warn: float = Field(ge=0.1, le=20)
-    retention_1m_days: int = Field(ge=1, le=90)
+    retention_1m_days: int = Field(ge=0, le=90)  # 0=永久保留
     scenario_pe: list[int] = Field(min_length=1, max_length=5)
     scenario_waf: list[int] = Field(min_length=1, max_length=5)
     scenario_current: ScenarioCurrent

@@ -222,6 +222,26 @@ def main():
               return {ok: ov === 'hidden' && inner, ov, inner};
             })()""")
             check("手机 累计写入折线不出卡", fit_cum["ok"], str(fit_cum))
+            # 健康事件 A 案：按天分组，首组默认展开；有详情的条目点击后详情可见
+            fit_ev = mp.evaluate("""(() => {
+              const root = document.querySelector('#tr-events');
+              if (!root) return {ok: false, why: 'no root'};
+              const groups = root.querySelectorAll('.eg');
+              if (!groups.length) return {ok: false, why: 'no groups'};
+              const firstOpen = groups[0].classList.contains('open');
+              const otherFolded = [...groups].slice(1).every(g => !g.classList.contains('open'));
+              const det = root.querySelector('.eg-it.has-d .eg-detail');
+              let detWorks = true;
+              if (det) {
+                const it = det.closest('.eg-it');
+                it.click();
+                detWorks = getComputedStyle(det).display !== 'none';
+                it.click();
+              }
+              return {ok: firstOpen && otherFolded && detWorks, groups: groups.length,
+                      firstOpen, otherFolded, detWorks};
+            })()""")
+            check("手机 健康事件按天分组", fit_ev["ok"], str(fit_ev))
             mp.screenshot(path=os.path.join(SHOTS, "mobile-trends.png"), full_page=True)
             mp.close()
             browser.close()

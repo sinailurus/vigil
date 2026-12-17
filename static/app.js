@@ -565,7 +565,7 @@ async function loadTrends() {
   const [tr, cal, ev, cum30] = await Promise.all([
     api("/api/trends?range=" + t.range),
     api("/api/calendar?days=90"),
-    api("/api/events?limit=20"),
+    api("/api/events?limit=200"),
     // 累计曲线固定 30 天口径：短范围下累计线近似水平，没有信息量
     t.range === "30d" ? Promise.resolve(tr) : api("/api/trends?range=30d"),
   ]);
@@ -617,11 +617,57 @@ async function loadTrends() {
   $("#tr-cal-from").textContent = days.length ? days[0].date.slice(5) : "";
   $("#tr-cal-to").textContent = days.length ? days[days.length - 1].date.slice(5) : "";
 
-  $("#tr-events").innerHTML = (ev.events || []).map(e =>
-    '<li><span class="pill">' + (KIND_LABELS[e.kind] || e.kind) + '</span><div><div class="x">' + esc(e.text) +
-    (e.detail ? '<div class="d">' + esc(e.detail) + "</div>" : "") +
-    '</div></div><span class="t num">' + dtLabel(e.ts) + "</span></li>").join("") ||
-    '<li><span class="cap">暂无事件</span></li>';
+  renderEvents(ev.events || []);
+}
+
+function renderEvents(events) {
+  /* A 案（2026-12-17 拍板）：按天分组，今天展开、历史折叠；长详情点击展开（恒橙箭头）。 */
+  const root = $("#tr-events");
+  root.className = "ev-groups";
+  if (!events.length) {
+    root.innerHTML = '<div class="eg-empty cap">暂无事件</div>';
+    return;
+  }
+  const dayKey = ts => {
+    const d = new Date(ts * 1000), now = new Date();
+    const same = d.toDateString() === now.toDateString();
+    const yest = new Date(now); yest.setDate(now.getDate() - 1);
+    if (same) return "今天";
+    if (d.toDateString() === yest.toDateString()) return "昨天";
+    return (d.getMonth() + 1) + "-" + d.getDate();
+  };
+  const groups = [];
+  events.forEach(e => {
+    const k = dayKey(e.ts);
+    const g = groups[groups.length - 1];
+    if (g && g.key === k) g.items.push(e);
+    else groups.push({key: k, items: [e]});
+  });
+  root.innerHTML = groups.map((g, gi) => {
+    const open = gi === 0 ? " open" : "";
+    const items = g.items.map(e => {
+      const hasD = e.detail ? " has-d" : "";
+      const detail = e.detail
+        ? '<div class="eg-detail">' + esc(e.detail) + "</div>" : "";
+      const more = e.detail ? '<div class="eg-more">详情</div>' : "";
+      return '<div class="eg-it' + hasD + '" data-has="' + (e.detail ? 1 : 0) + '">' +
+        '<span class="pill">' + (KIND_LABELS[e.kind] || e.kind) + "</span>" +
+        '<div><div class="x">' + esc(e.text) + "</div>" + more + detail + "</div>" +
+        '<span class="t num">' + dtLabel(e.ts).split(" ")[1] + "</span></div>";
+    }).join("");
+    return '<div class="eg' + open + '"><div class="eg-h" role="button" tabindex="0">' +
+      '<svg class="eg-chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 5l3 3 3-3"/></svg>' +
+      "<b>" + g.key + '</b><span class="cnt">' + g.items.length + " 条</span><span class=\"line\"></span></div>" +
+      '<div class="eg-items">' + items + "</div></div>";
+  }).join("");
+  root.querySelectorAll(".eg-h").forEach(h => {
+    const flip = () => h.closest(".eg").classList.toggle("open");
+    h.addEventListener("click", flip);
+    h.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); } });
+  });
+  root.querySelectorAll(".eg-it.has-d").forEach(it => {
+    it.addEventListener("click", () => it.classList.toggle("open"));
+  });
 }
 
 /* ---------- 分区 ---------- */

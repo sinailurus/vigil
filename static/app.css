@@ -189,6 +189,30 @@ svg.chart{width:100%;display:block;overflow:hidden}
 .pirows .bar{height:8px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden}
 .pirows .bar i{display:block;height:100%;border-radius:99px;background:var(--ice)}
 .pirows .v{color:var(--cap);white-space:nowrap}
+/* ---- 健康事件：A 案按天分组（2026-12-17 拍板；恒橙箭头=css-kit doc-collapse 配方） ---- */
+.ev-groups{margin-top:8px}
+.eg{margin-top:2px}
+.eg-h{display:flex;align-items:center;gap:8px;padding:9px 2px;cursor:pointer;user-select:none}
+.eg-h b{font-size:13px;font-weight:600;color:#eef3f8}
+.eg-h .cnt{font-size:11px;color:var(--dim)}
+.eg-h .line{flex:1;height:1px;background:rgba(255,255,255,.08)}
+.eg-chev{width:11px;height:11px;flex:none;color:#ffb37a;transition:transform .18s ease}
+.eg.open .eg-chev{transform:rotate(180deg)}
+.eg-items{display:none;padding:0 0 6px}
+.eg.open .eg-items{display:block}
+.eg-it{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:baseline;
+       padding:8px 2px;border-top:1px solid rgba(255,255,255,.06)}
+.eg-it .x{font-size:13px;color:#eef3f8}
+.eg-it .t{font-size:11px;color:var(--dim);white-space:nowrap}
+.eg-it .pill{justify-self:start}
+.eg-it.has-d{cursor:pointer}
+.eg-more{font-size:11px;color:#ffb37a;margin-top:3px}
+.eg-detail{display:none;font-size:11px;color:var(--dim);margin-top:4px;line-height:1.5;
+           word-break:break-all;background:rgba(255,255,255,.04);border-radius:8px;
+           padding:8px 10px;max-height:180px;overflow:auto}
+.eg-it.open .eg-detail{display:block}
+.ev-groups .eg-empty{padding:14px 2px;color:var(--cap);font-size:13px}
+
 .ev-list{list-style:none;margin:8px 0 0;padding:0}
 .ev-list li{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:baseline;
   padding:9px 0;border-bottom:1px solid var(--line-soft)}
