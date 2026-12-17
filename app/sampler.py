@@ -57,6 +57,7 @@ class Sampler:
         self.boot_id = None
         self.acc = {"w": 0, "r": 0, "parts": {}}
         self.last_persist_ts = None
+        self.persist_acc = None   # 上次落盘时的 acc 快照：落盘增量 = acc - persist_acc
         self.last_date = None
         self.last_request_ts = time.time()
         self.last_sample_ts = None
@@ -89,12 +90,30 @@ class Sampler:
         self._proc_fail_streak = 0   # 连续失败轮数：≥3 才记事件（偶发 D 超时降噪）
         self.tick_count = 0
         self._wake = threading.Event()  # API 请求即唤醒：页面打开立即回快档，不等闲置长等待到期
+        self._purge_wrong_scale()
 
     def touch(self):
         """API 请求时调用：刷新活跃时间戳并打断当前等待，下一 tick 立刻执行。"""
         self.last_request_ts = time.time()
         self._wake.set()
         self._proc_wake.set()
+
+    def _purge_wrong_scale(self):
+        """一次性清掉 v0.2.13 及之前误按累计口径落盘的 1m/1d 样本（门闩 meta）。
+
+        proc 表与 boots 表口径正确，保留；清后日写入/分区占比历史空白重新积累。
+        """
+        try:
+            if store.meta_get(self.conn, "scale_fix_purged"):
+                return
+            with store._LOCK, self.conn:
+                self.conn.execute("DELETE FROM samples_1m")
+                self.conn.execute("DELETE FROM samples_1d")
+            store.meta_set(self.conn, "scale_fix_purged", "1")
+            store.add_event(self.conn, int(time.time()), "maintenance",
+                            "修复落盘口径：历史日写入/趋势样本因口径错误已清空，重新积累")
+        except Exception as e:
+            print("[vigil] scale purge failed:", type(e).__name__, str(e)[:120])
 
     # ---------- 生命周期 ----------
     def start(self):
@@ -263,6 +282,10 @@ class Sampler:
             self.boot_id = bid
             rebase = True
         store.meta_set(self.conn, "boot_id", bid)
+        if rebase:
+            # 开机切换：落盘基准对齐当前累计，增量不跨开机混算
+            self.persist_acc = {"w": self.acc["w"], "r": self.acc["r"],
+                                "parts": dict(self.acc["parts"])}
 
         # ---- 差分 ----
         d_w = d_r = 0
@@ -305,9 +328,19 @@ class Sampler:
             with self.io_lock:
                 io_acc_copy = self.io_acc
                 self.io_acc = {}
-            store.insert_minute(self.conn, now, bid, self.acc["w"], self.acc["r"],
-                                {k: {"w": v, "r": 0} for k, v in self.acc["parts"].items()})
+            # 落盘区间增量（v0.2.14 修复：此前误落 acc 累计值，日切/趋势 SUM 后膨胀成天文数字）
+            pa = self.persist_acc or {"w": 0, "r": 0, "parts": {}}
+            dw = max(self.acc["w"] - pa["w"], 0)
+            dr = max(self.acc["r"] - pa["r"], 0)
+            pd_parts = {}
+            for k, v in self.acc["parts"].items():
+                d = v - pa["parts"].get(k, 0)
+                if d > 0:
+                    pd_parts[k] = {"w": d, "r": 0}
+            store.insert_minute(self.conn, now, bid, dw, dr, pd_parts)
             store.insert_proc_minute(self.conn, now, io_acc_copy)
+            self.persist_acc = {"w": self.acc["w"], "r": self.acc["r"],
+                                "parts": dict(self.acc["parts"])}
             self.last_persist_ts = now
 
         # ---- 日切：收昨日、清过期、重置阈值标记 ----

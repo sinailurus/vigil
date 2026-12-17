@@ -46,6 +46,7 @@ def main():
     os.makedirs(SHOTS, exist_ok=True)
     conn = store.open_db(os.path.join(DATA, "vigil.db"))
     seed(conn)
+    store.meta_set(conn, "scale_fix_purged", "1")  # 夹具为增量口径，跳过启动时的口径清理
 
     env = dict(os.environ)
     proc = subprocess.Popen(

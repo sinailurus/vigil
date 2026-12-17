@@ -804,7 +804,7 @@ function renderSettingsForm(s) {
   buildSelect($("#set-live"), { value: s.live_interval_s, items: [[5, "5 秒"], [10, "10 秒"], [15, "15 秒"], [30, "30 秒"], [60, "60 秒"]], onChange: v => { state.set.live_interval_s = Number(v); scheduleSettingsSave(); } });
   buildSelect($("#set-persist"), { value: s.persist_interval_s, items: [[30, "30 秒"], [60, "60 秒"], [120, "2 分钟"], [300, "5 分钟"]], onChange: v => { state.set.persist_interval_s = Number(v); scheduleSettingsSave(); } });
   buildSelect($("#set-idle"), { value: s.idle_interval_s, items: [[30, "30 秒"], [60, "60 秒"], [120, "2 分钟"], [300, "5 分钟"]], onChange: v => { state.set.idle_interval_s = Number(v); scheduleSettingsSave(); } });
-  buildSelect($("#set-retain"), { value: s.retention_1m_days, items: [[1, "1 天"], [3, "3 天"], [7, "7 天"], [14, "14 天"], [30, "30 天"]], onChange: v => { state.set.retention_1m_days = Number(v); scheduleSettingsSave(); } });
+  buildSelect($("#set-retain"), { value: s.retention_1m_days, items: [[0, "永久"], [1, "1 天"], [3, "3 天"], [7, "7 天"], [14, "14 天"], [30, "30 天"]], onChange: v => { state.set.retention_1m_days = Number(v); scheduleSettingsSave(); } });
   $("#set-pe").value = s.scenario_pe.join(", ");
   $("#set-waf").value = s.scenario_waf.join(", ");
   buildSelect($("#set-cur-pe"), { value: s.scenario_current.pe, items: s.scenario_pe.map(v => [v, "P/E " + v]), onChange: () => scheduleSettingsSave() });

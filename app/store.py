@@ -155,6 +155,8 @@ def daily_series(conn, days=30):
 
 
 def purge_minutes(conn, keep_days):
+    if keep_days is None or keep_days <= 0:
+        return  # 永久保留
     cutoff = int((datetime.now() - timedelta(days=keep_days)).timestamp())
     with _LOCK:
         conn.execute("DELETE FROM samples_1m WHERE ts<?", (cutoff,))

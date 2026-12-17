@@ -205,3 +205,39 @@ def test_proc_loop_survives_settings_errors(tmp_path, monkeypatch):
         assert any(t.name == "vigil-procio" for t in threading.enumerate()), "_proc_loop 线程已退出"
     finally:
         s.stop()
+
+
+def test_persist_writes_increment_not_accumulated(tmp_path, monkeypatch):
+    """落盘口径回归（v0.2.14）：samples_1m 必须是区间增量，不是开机累计。
+
+    v0.2.0~0.2.13 误落 acc 累计值，日切/趋势 SUM 后膨胀成天文数字
+    （真机 2026-12-16 显示「日写入 129.9 TB」实为 1440 行累计值求和）。
+    """
+    conn = store.open_db(os.path.join(tmp_path, "vigil.db"))
+    base = config.load_settings()
+    base["persist_interval_s"] = 0      # 每轮 tick 都落盘
+    base["live_interval_s"] = 1       # 每秒一轮，短窗口内攒够多轮落盘
+    base["idle_after_s"] = 99999
+    base["idle_interval_s"] = 600
+    wr = {"n": 0}
+
+    def fake_diskstats():
+        wr["n"] += 1
+        # 每轮固定 +10 扇区（首轮 rebase 差分为 0）
+        return {DEV: {"rd_sectors": 0, "wr_sectors": 1000 + wr["n"] * 10}}
+
+    monkeypatch.setattr(blockio, "read_diskstats", fake_diskstats)
+    monkeypatch.setattr(blockio, "read_boot_id", lambda: "boot-test")
+    s = Sampler(conn, settings_provider=lambda: base)
+    s.start()
+    try:
+        assert _wait_tick(s, 4, 8.0), "4 轮 tick 未完成"
+    finally:
+        s.stop()
+    rows = conn.execute("SELECT ts,sectors_w FROM samples_1m ORDER BY ts").fetchall()
+    assert rows, "无落盘行"
+    acc = sum(r[1] for r in rows)
+    # 每轮差分恒为 10 扇区：N 轮落盘合计应 ≈ N×10（首轮 rebase 为 0），
+    # 若口径回归成累计值，acc 会达到数十倍以上
+    assert acc <= 10 * len(rows) + 10, f"落盘口径回归为累计值：总增 {acc} vs {len(rows)} 行"
+    assert acc >= 10, f"增量全为 0：{rows}"

@@ -68,6 +68,16 @@ def test_purge_minutes(conn):
     assert [r["ts"] for r in store.minute_series(conn, 0)] == [now]
 
 
+def test_purge_minutes_zero_means_forever(conn):
+    """保留 0 天=永久：不清理任何样本（含远超保留期的）。"""
+    old = int((datetime.now() - timedelta(days=999)).timestamp())
+    store.insert_minute(conn, old, "aaa", 1, 1, {})
+    store.purge_minutes(conn, keep_days=0)
+    assert len(store.minute_series(conn, 0)) == 1, "永久保留被清掉了"
+    store.purge_minutes(conn, keep_days=7)  # 正常保留期仍会清
+    assert store.minute_series(conn, 0) == []
+
+
 def test_events(conn):
     store.add_event(conn, 100, "boot", "开机 · 第 1 次", "detail")
     store.add_event(conn, 200, "tier", "档位变化")
