@@ -93,4 +93,6 @@ jobs:
           PY
       - uses: softprops/action-gh-release@v2
         with:
+          # 用主人账号发 Release（默认 GITHUB_TOKEN 会显示为 github-actions bot）
+          token: ${{ secrets.SINAILURUS_PAT }}
           body_path: release-body.md
